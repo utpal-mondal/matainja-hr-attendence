@@ -55,7 +55,7 @@ class DatabaseSeeder extends Seeder
             ExpenseCategory::firstOrCreate(['name' => $name]);
         }
 
-        foreach (['IT Support', 'HR', 'Facilities', 'Finance'] as $name) {
+        foreach (['HR', 'Manager', 'Super Admin'] as $name) {
             TicketCategory::firstOrCreate(['name' => $name]);
         }
 

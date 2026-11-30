@@ -123,6 +123,59 @@ class AttendanceCorrectionTest extends TestCase
         $this->assertSame('wfh', Attendance::where('staff_id', $this->staff->id)->whereDate('work_date', '2026-11-18')->value('status'));
     }
 
+    public function test_a_missed_check_out_can_be_corrected_alone_and_keeps_the_check_in(): void
+    {
+        Attendance::create([
+            'staff_id' => $this->staff->id, 'work_date' => '2026-11-23', 'status' => 'late',
+            'check_in_at' => '2026-11-23 10:00:00',
+        ]);
+
+        $id = $this->submit('2026-11-23', null, '2026-11-23T18:30:00Z')->assertCreated()->json('data.id');
+        $this->assertSame(['check_out_at' => '2026-11-23T18:30:00Z'], AttendanceCorrectionRequest::find($id)->requested_values);
+        $this->approve($id)->assertOk();
+
+        $day = Attendance::where('staff_id', $this->staff->id)->whereDate('work_date', '2026-11-23')->sole();
+        $this->assertSame('2026-11-23 10:00', $day->check_in_at->format('Y-m-d H:i'));
+        $this->assertSame('2026-11-23 18:30', $day->check_out_at->format('Y-m-d H:i'));
+        $this->assertSame('late', $day->status);
+        $this->assertSame(510, (int) $day->worked_minutes);
+    }
+
+    public function test_only_the_check_in_can_be_corrected_and_keeps_the_check_out(): void
+    {
+        Attendance::create([
+            'staff_id' => $this->staff->id, 'work_date' => '2026-11-23', 'status' => 'late',
+            'check_in_at' => '2026-11-23 11:00:00', 'check_out_at' => '2026-11-23 18:30:00',
+        ]);
+
+        $id = $this->submit('2026-11-23', '2026-11-23T09:30:00Z', null)->assertCreated()->json('data.id');
+        $this->approve($id)->assertOk();
+
+        $day = Attendance::where('staff_id', $this->staff->id)->whereDate('work_date', '2026-11-23')->sole();
+        $this->assertSame('2026-11-23 09:30', $day->check_in_at->format('Y-m-d H:i'));
+        $this->assertSame('2026-11-23 18:30', $day->check_out_at->format('Y-m-d H:i'));
+        $this->assertSame('present', $day->status);
+    }
+
+    public function test_a_check_out_alone_needs_a_recorded_check_in(): void
+    {
+        $this->submit('2026-11-23', null, '2026-11-23T18:30:00Z')
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('requested_values.check_in_at');
+    }
+
+    public function test_a_check_in_alone_must_be_before_the_recorded_check_out(): void
+    {
+        Attendance::create([
+            'staff_id' => $this->staff->id, 'work_date' => '2026-11-23', 'status' => 'present',
+            'check_in_at' => '2026-11-23 09:30:00', 'check_out_at' => '2026-11-23 13:00:00',
+        ]);
+
+        $this->submit('2026-11-23', '2026-11-23T14:00:00Z', null)
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('requested_values.check_out_at');
+    }
+
     public function test_check_out_must_be_after_check_in(): void
     {
         $this->submit('2026-11-23', '2026-11-23T18:00:00Z', '2026-11-23T09:00:00Z')

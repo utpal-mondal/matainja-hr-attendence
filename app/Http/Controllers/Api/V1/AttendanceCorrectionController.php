@@ -44,10 +44,9 @@ class AttendanceCorrectionController extends Controller
             'attendance_id' => ['nullable', 'exists:attendance,id'],
             'requested_values' => ['required', 'array'],
             'requested_values.check_in_at' => ['nullable', 'date'],
-            'requested_values.check_out_at' => ['nullable', 'date', 'after:requested_values.check_in_at'],
+            // Either time alone is fine: the other one keeps the recorded value.
+            'requested_values.check_out_at' => ['nullable', 'date'],
             'reason' => ['required', 'string', 'max:2000'],
-        ], [
-            'requested_values.check_out_at.after' => 'Check-out time must be after check-in time.',
         ]);
 
         $values = array_filter([
@@ -60,6 +59,17 @@ class AttendanceCorrectionController extends Controller
 
         $staffId = $request->user()->staff->id;
         $workDate = Carbon::parse($validated['work_date'])->toDateString();
+
+        // Compare with the recorded time for whichever side is not being changed.
+        $recorded = Attendance::where('staff_id', $staffId)->whereDate('work_date', $workDate)->first();
+        $in = $values['check_in_at'] ?? $recorded?->check_in_at;
+        $out = $values['check_out_at'] ?? $recorded?->check_out_at;
+        if (isset($values['check_out_at']) && ! $in) {
+            throw ValidationException::withMessages(['requested_values.check_in_at' => ['No check-in is recorded for this day. Enter the check-in time too.']]);
+        }
+        if ($in && $out && Carbon::parse($out)->lte(Carbon::parse($in))) {
+            throw ValidationException::withMessages(['requested_values.check_out_at' => ['Check-out time must be after check-in time.']]);
+        }
 
         $alreadyPending = AttendanceCorrectionRequest::where('staff_id', $staffId)
             ->whereDate('work_date', $workDate)

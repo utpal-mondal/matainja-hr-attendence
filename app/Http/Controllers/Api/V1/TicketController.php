@@ -23,12 +23,14 @@ class TicketController extends Controller
     public function index(Request $request): JsonResponse
     {
         $user = $request->user();
-        $query = Ticket::with(['category', 'staff', 'assignee:id,name'])->latest();
+        $query = Ticket::with(['category', 'staff', 'assignee:id,name', 'comments.user:id,name'])
+            ->visibleTo($user)
+            ->latest();
 
-        if (! $user->isAdmin() && ! $user->hasPermissionTo('tickets.manage')) {
-            $query->where(fn ($q) => $q
-                ->where('staff_id', $user->staff?->id ?? -1)
-                ->orWhere('assigned_to', $user->id));
+        if ($request->query('box') === 'inbox') {
+            $query->where('staff_id', '!=', $user->staff?->id ?? -1);
+        } elseif ($request->query('box') === 'mine') {
+            $query->where('staff_id', $user->staff?->id ?? -1);
         }
 
         foreach (['status', 'priority', 'category_id'] as $filter) {
@@ -68,7 +70,7 @@ class TicketController extends Controller
             return $ticket;
         });
 
-        return ApiResponder::success(new TicketResource($ticket->load('category')), 'Ticket created', 201);
+        return ApiResponder::success(new TicketResource($ticket->load(['category', 'staff', 'comments.user:id,name'])), 'Ticket created', 201);
     }
 
     public function show(Request $request, Ticket $ticket): JsonResponse
@@ -89,6 +91,10 @@ class TicketController extends Controller
             return $denied;
         }
 
+        if ($ticket->status === 'closed') {
+            return ApiResponder::error('This ticket is closed.', 409);
+        }
+
         $validated = $request->validate([
             'comment' => ['required', 'string', 'max:5000'],
         ]);
@@ -98,16 +104,31 @@ class TicketController extends Controller
             'comment' => $validated['comment'],
         ]);
 
+        // A reply moves the ticket along: support picking up a new ticket, or
+        // the employee answering a question support asked.
+        $isRaiser = $ticket->staff_id === $request->user()->staff?->id;
+        if (! $isRaiser && $ticket->status === 'open') {
+            $this->transition($ticket, 'in_progress', $request, 'Replied');
+        } elseif ($isRaiser && $ticket->status === 'waiting_for_employee') {
+            $this->transition($ticket, 'in_progress', $request, 'Employee replied');
+        }
+
         return ApiResponder::success($comment->load('user:id,name'), 'Comment added', 201);
     }
 
     public function assign(Request $request, Ticket $ticket): JsonResponse
     {
+        if ($denied = $this->authorizeHandler($request, $ticket)) {
+            return $denied;
+        }
+
         $validated = $request->validate([
             'assigned_to' => ['required', 'exists:users,id'],
         ]);
 
-        $this->transition($ticket, 'assigned', $request, 'Assigned to agent');
+        if ($ticket->status !== 'assigned' && $ticket->canTransitionTo('assigned')) {
+            $this->transition($ticket, 'assigned', $request, 'Assigned to agent');
+        }
         $ticket->update(['assigned_to' => $validated['assigned_to']]);
 
         return ApiResponder::success(new TicketResource($ticket->fresh()->load('assignee')), 'Ticket assigned');
@@ -115,6 +136,10 @@ class TicketController extends Controller
 
     public function changeStatus(Request $request, Ticket $ticket): JsonResponse
     {
+        if ($denied = $this->authorizeHandler($request, $ticket)) {
+            return $denied;
+        }
+
         $validated = $request->validate([
             'status' => ['required', 'in:assigned,in_progress,waiting_for_employee,resolved'],
             'reason' => ['nullable', 'string', 'max:1000'],
@@ -134,6 +159,11 @@ class TicketController extends Controller
 
     public function close(Request $request, Ticket $ticket): JsonResponse
     {
+        // The raiser can close their own ticket; otherwise only its handlers.
+        if ($denied = $this->authorizeAccess($request, $ticket)) {
+            return $denied;
+        }
+
         if (! $ticket->canTransitionTo('closed')) {
             return ApiResponder::error('This ticket cannot be closed from its current state.', 409);
         }
@@ -157,17 +187,22 @@ class TicketController extends Controller
         });
     }
 
+    /** Raiser, assignee, or whoever the ticket's category routes to. */
     private function authorizeAccess(Request $request, Ticket $ticket): ?JsonResponse
     {
-        $user = $request->user();
+        return $ticket->isVisibleTo($request->user()) ? null : ApiResponder::error('Not found.', 404);
+    }
 
-        if ($user->isAdmin()
-            || $user->hasPermissionTo('tickets.manage')
-            || $ticket->staff_id === $user->staff?->id
-            || $ticket->assigned_to === $user->id) {
+    /** Only the people the ticket is routed to (not the raiser). */
+    private function authorizeHandler(Request $request, Ticket $ticket): ?JsonResponse
+    {
+        $user = $request->user();
+        if ($ticket->isHandledBy($user)) {
             return null;
         }
 
-        return ApiResponder::error('Not found.', 404);
+        return $ticket->isVisibleTo($user)
+            ? ApiResponder::error('Only the team handling this ticket can do that.', 403)
+            : ApiResponder::error('Not found.', 404);
     }
 }

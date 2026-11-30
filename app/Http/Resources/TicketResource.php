@@ -23,9 +23,11 @@ class TicketResource extends JsonResource
             'staff_id' => $this->staff_id,
             'staff_name' => $this->whenLoaded('staff', fn () => $this->staff?->full_name),
             'assigned_to' => $this->assigned_to,
+            'routed_to' => $this->whenLoaded('category', fn () => $this->audience()),
             'assignee_name' => $this->whenLoaded('assignee', fn () => $this->assignee?->name),
             'comments' => $this->whenLoaded('comments', fn () => $this->comments->map(fn ($c) => [
                 'id' => $c->id,
+                'user_id' => $c->user_id,
                 'user' => $c->user?->name,
                 'comment' => $c->comment,
                 'created_at' => $c->created_at?->toIso8601String(),

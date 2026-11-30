@@ -218,8 +218,8 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::post('/tickets', [TicketController::class, 'store'])->name('tickets.store');
         Route::get('/tickets/{ticket}', [TicketController::class, 'show'])->name('tickets.show');
         Route::post('/tickets/{ticket}/comments', [TicketController::class, 'comment'])->name('tickets.comment');
-        Route::post('/tickets/{ticket}/assign', [TicketController::class, 'assign'])->middleware('role:HR Admin,Super Admin')->name('tickets.assign');
-        Route::post('/tickets/{ticket}/status', [TicketController::class, 'changeStatus'])->middleware('role:HR Admin,Super Admin')->name('tickets.status');
+        Route::post('/tickets/{ticket}/assign', [TicketController::class, 'assign'])->name('tickets.assign');
+        Route::post('/tickets/{ticket}/status', [TicketController::class, 'changeStatus'])->name('tickets.status');
         Route::post('/tickets/{ticket}/close', [TicketController::class, 'close'])->name('tickets.close');
 
         // Administration

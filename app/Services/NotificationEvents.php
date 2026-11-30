@@ -230,8 +230,9 @@ class NotificationEvents
 
         // --------------------------------------------------------- helpdesk
         Ticket::created(function (Ticket $t) use ($n) {
+            // Routed by category: the raiser's manager, HR, or Super Admin.
             $t->loadMissing('staff');
-            $n()->notify($n()->admins(), 'ticket', 'New helpdesk ticket',
+            $n()->notify($t->handlerIds(), 'ticket', 'New helpdesk ticket',
                 "{$t->staff?->full_name}: {$t->subject}", ['ticket_id' => $t->id]);
         });
         Ticket::updated(function (Ticket $t) use ($n) {
@@ -247,7 +248,14 @@ class NotificationEvents
         TicketComment::created(function (TicketComment $c) use ($n) {
             $c->loadMissing('ticket.staff');
             $t = $c->ticket;
-            $n()->notify([$t?->staff?->user_id, $t?->assigned_to], 'ticket', "New reply on {$t?->ticket_number}",
+            if ($t === null) {
+                return;
+            }
+            // The other side of the conversation: raiser <-> whoever handles it.
+            $recipients = $t->assigned_to
+                ? [$t->staff?->user_id, $t->assigned_to]
+                : $t->handlerIds()->push($t->staff?->user_id);
+            $n()->notify($recipients, 'ticket', "New reply on {$t->ticket_number}",
                 Str::limit((string) $c->comment, 120), ['ticket_id' => $c->ticket_id]);
         });
 
