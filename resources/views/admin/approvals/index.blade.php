@@ -5,6 +5,7 @@
     @php
         $statusBadge = ['approved' => 'ok', 'rejected' => 'bad', 'pending' => 'warn', 'withdrawn' => '', 'cancelled' => ''];
         $d = fn ($date) => $date ? \Illuminate\Support\Carbon::parse($date)->format('d M Y') : '—';
+        $local = fn ($value) => $value ? \Illuminate\Support\Carbon::parse($value)->setTimezone($tz)->format('Y-m-d\TH:i') : '';
     @endphp
     <div class="page-head">
         <div>
@@ -78,7 +79,11 @@
                                     <div><span class="muted">{{ str_replace('_', ' ', $field) }}:</span>
                                         {{ is_string($value) && strtotime($value) && str_contains($value, ':') ? \Illuminate\Support\Carbon::parse($value)->setTimezone($tz)->format('d M, h:i A') : (is_scalar($value) ? $value : json_encode($value)) }}</div>
                                 @endforeach
-                                @if ($item->attendance)
+                                @if ($item->approved_values && $item->approved_values != $item->requested_values)
+                                    <div><span class="muted">approved as:</span>
+                                        {{ collect($item->approved_values)->map(fn ($v, $field) => str_replace(['check_in_at', 'check_out_at'], ['in', 'out'], $field).' '.\Illuminate\Support\Carbon::parse($v)->setTimezone($tz)->format('d M, h:i A'))->implode(' · ') }}</div>
+                                @endif
+                                @if ($item->attendance && $item->status === 'pending')
                                     <div class="muted">was: {{ $item->attendance->check_in_at?->setTimezone($tz)->format('h:i A') ?? '—' }} → {{ $item->attendance->check_out_at?->setTimezone($tz)->format('h:i A') ?? '—' }}</div>
                                 @endif
                             </td>
@@ -92,7 +97,17 @@
                         </td>
                         @if ($status === 'pending')
                             <td class="right nowrap">
+                                @php $closedRun = $kind === 'correction' ? $closedPayrolls->get($item->work_date->format('Y-m')) : null; @endphp
+                                @if ($closedRun)
+                                    <span class="badge warn" title="Approving changes attendance in the {{ $closedRun->label }} payroll month, but its payslips stay as they are until the payroll is reopened and recalculated.">Payroll {{ $closedRun->status }}</span>
+                                @endif
                                 <button class="btn sm success" type="button" data-decision="approve" data-summary="{{ $summary }}"
+                                        @if ($kind === 'correction')
+                                            data-edit-times
+                                            data-check-in="{{ $local($item->requested_values['check_in_at'] ?? $item->attendance?->check_in_at) }}"
+                                            data-check-out="{{ $local($item->requested_values['check_out_at'] ?? $item->attendance?->check_out_at) }}"
+                                            data-max="{{ now($tz)->format('Y-m-d\TH:i') }}"
+                                        @endif
                                         data-action="{{ route('admin.approvals.decide', [$kind, $item->id, 'approve']) }}">Approve</button>
                                 <button class="btn sm danger" type="button" data-decision="reject" data-summary="{{ $summary }}"
                                         data-action="{{ route('admin.approvals.decide', [$kind, $item->id, 'reject']) }}">Reject</button>

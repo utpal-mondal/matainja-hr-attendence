@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Attendance;
 use App\Models\AttendanceCorrectionRequest;
 use App\Models\AuditLog;
+use App\Models\PayrollRun;
 use App\Support\ApiResponder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -43,11 +44,13 @@ class AttendanceCorrectionController extends Controller
             'work_date' => ['required', 'date', 'before_or_equal:today'],
             'attendance_id' => ['nullable', 'exists:attendance,id'],
             'requested_values' => ['required', 'array'],
-            'requested_values.check_in_at' => ['nullable', 'date'],
-            'requested_values.check_out_at' => ['nullable', 'date', 'after:requested_values.check_in_at'],
+            'requested_values.check_in_at' => ['nullable', 'date', 'before_or_equal:now'],
+            'requested_values.check_out_at' => ['nullable', 'date', 'after:requested_values.check_in_at', 'before_or_equal:now'],
             'reason' => ['required', 'string', 'max:2000'],
         ], [
             'requested_values.check_out_at.after' => 'Check-out time must be after check-in time.',
+            'requested_values.check_in_at.before_or_equal' => 'Check-in time cannot be in the future.',
+            'requested_values.check_out_at.before_or_equal' => 'Check-out time cannot be in the future.',
         ]);
 
         $values = array_filter([
@@ -60,6 +63,7 @@ class AttendanceCorrectionController extends Controller
 
         $staffId = $request->user()->staff->id;
         $workDate = Carbon::parse($validated['work_date'])->toDateString();
+        $this->ensurePayrollOpen($workDate);
 
         $alreadyPending = AttendanceCorrectionRequest::where('staff_id', $staffId)
             ->whereDate('work_date', $workDate)
@@ -81,15 +85,42 @@ class AttendanceCorrectionController extends Controller
         return ApiResponder::success($correction, 'Correction request submitted', 201);
     }
 
+    /**
+     * Approve a correction. The approver may send "approved_values" (check_in_at
+     * / check_out_at) to apply different times than the employee asked for;
+     * without them the requested times are applied.
+     */
     public function approve(Request $request, AttendanceCorrectionRequest $correction): JsonResponse
     {
+        $validated = $request->validate([
+            'approved_values' => ['nullable', 'array'],
+            'approved_values.check_in_at' => ['nullable', 'date', 'before_or_equal:now'],
+            'approved_values.check_out_at' => ['nullable', 'date', 'before_or_equal:now'],
+        ], [
+            'approved_values.check_in_at.before_or_equal' => 'Check-in time cannot be in the future.',
+            'approved_values.check_out_at.before_or_equal' => 'Check-out time cannot be in the future.',
+        ]);
+
         if ($correction->status !== 'pending') {
             return ApiResponder::error('This request has already been reviewed.', 409);
         }
+        // Admins (Super Admin / HR Admin) may still correct a month whose
+        // payroll is closed; managers may not.
+        $closedRun = PayrollRun::closedFor($correction->work_date);
+        if ($closedRun && ! $request->user()->isAdmin()) {
+            $this->ensurePayrollOpen($correction->work_date->toDateString());
+        }
 
-        DB::transaction(function () use ($correction, $request) {
+        $requested = $correction->requested_values ?? [];
+        $values = array_filter([
+            'check_in_at' => $validated['approved_values']['check_in_at'] ?? null,
+            'check_out_at' => $validated['approved_values']['check_out_at'] ?? null,
+        ]) ?: $requested;
+
+        DB::transaction(function () use ($correction, $request, $values, $requested) {
             $correction->update([
                 'status' => 'approved',
+                'approved_values' => $values,
                 'reviewer_id' => $request->user()->id,
                 'review_comment' => $request->input('comment'),
                 'reviewed_at' => now(),
@@ -101,9 +132,9 @@ class AttendanceCorrectionController extends Controller
             $attendance = $this->attendance->applyCorrection(
                 $correction->staff,
                 $correction->work_date->toDateString(),
-                $correction->requested_values ?? [],
+                $values,
                 $correction->attendance_id,
-                ['correction_request_id' => $correction->id, 'by_user_id' => $request->user()->id],
+                ['correction_request_id' => $correction->id, 'by_user_id' => $request->user()->id, 'requested' => $requested],
             );
 
             if ($correction->attendance_id !== $attendance->id) {
@@ -111,9 +142,17 @@ class AttendanceCorrectionController extends Controller
             }
         });
 
-        AuditLog::record('attendance.correction_approved', $correction);
+        AuditLog::record('attendance.correction_approved', $correction, ['requested_values' => $requested], array_filter([
+            'approved_values' => $values,
+            'payroll_run_id' => $closedRun?->id,
+            'payroll_status' => $closedRun?->status,
+        ]));
 
-        return ApiResponder::success($correction->fresh(['attendance']), 'Correction approved');
+        $message = $closedRun
+            ? "Correction approved. The {$closedRun->label} payroll is {$closedRun->status}, so its payslips don't include this change. Reopen and recalculate it if pay should change."
+            : 'Correction approved';
+
+        return ApiResponder::success($correction->fresh(['attendance']), $message);
     }
 
     public function reject(Request $request, AttendanceCorrectionRequest $correction): JsonResponse
@@ -134,5 +173,15 @@ class AttendanceCorrectionController extends Controller
         AuditLog::record('attendance.correction_rejected', $correction);
 
         return ApiResponder::success($correction->fresh(), 'Correction rejected');
+    }
+
+    /** Employees and managers can't change attendance in a month whose payroll is locked or paid. */
+    private function ensurePayrollOpen(string $workDate): void
+    {
+        if ($run = PayrollRun::closedFor($workDate)) {
+            throw ValidationException::withMessages(['work_date' => [
+                "The {$run->label} payroll is {$run->status}, so attendance in that month can't change. Reopen the payroll first.",
+            ]]);
+        }
     }
 }

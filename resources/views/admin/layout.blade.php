@@ -115,6 +115,17 @@
         @csrf
         <h2 id="decision-title">Reject request</h2>
         <p class="muted" id="decision-text" style="margin:6px 0 14px"></p>
+        <div id="decision-times" hidden>
+            <p class="small muted" style="margin:0 0 8px">Adjust the times if needed (office time). Leave one empty to keep the recorded punch.</p>
+            <div class="field">
+                <label for="decision-check-in">Check-in</label>
+                <input id="decision-check-in" name="check_in_at" type="datetime-local" disabled>
+            </div>
+            <div class="field">
+                <label for="decision-check-out">Check-out</label>
+                <input id="decision-check-out" name="check_out_at" type="datetime-local" disabled>
+            </div>
+        </div>
         <div class="field">
             <label for="decision-comment" id="decision-label">Reason</label>
             <textarea id="decision-comment" name="comment" maxlength="1000"></textarea>
@@ -168,6 +179,16 @@
         submit.className = 'btn ' + (reject ? 'danger' : 'primary');
         comment.required = reject;
         comment.value = '';
+
+        // Correction approvals: editable check-in / check-out (data-check-in, data-check-out, data-max).
+        var editTimes = !reject && btn.hasAttribute('data-edit-times');
+        document.getElementById('decision-times').hidden = !editTimes;
+        [['decision-check-in', 'data-check-in'], ['decision-check-out', 'data-check-out']].forEach(function (pair) {
+            var input = document.getElementById(pair[0]);
+            input.disabled = !editTimes; // disabled inputs are not submitted
+            input.value = editTimes ? (btn.getAttribute(pair[1]) || '') : '';
+            if (editTimes && btn.getAttribute('data-max')) { input.max = btn.getAttribute('data-max'); }
+        });
         dlg.showModal();
         comment.focus();
     });

@@ -141,13 +141,13 @@ class AttendanceMarkTest extends TestCase
         $this->assertNull($this->day());
     }
 
-    public function test_locked_payroll_month_cannot_change_but_a_draft_asks_for_a_recalculation(): void
+    public function test_admin_can_mark_a_paid_payroll_month_with_a_warning_and_a_draft_asks_for_a_recalculation(): void
     {
-        $run = PayrollRun::create(['year' => 2026, 'month' => 11, 'period_start' => '2026-11-01', 'period_end' => '2026-11-30', 'status' => 'locked']);
+        $run = PayrollRun::create(['year' => 2026, 'month' => 11, 'period_start' => '2026-11-01', 'period_end' => '2026-11-30', 'status' => 'paid']);
 
         $this->mark(['mark' => 'present', 'check_in' => '09:30'])
-            ->assertSessionHas('error', "The November 2026 payroll is locked, so its attendance can't change. Reopen the payroll first.");
-        $this->assertNull($this->day());
+            ->assertSessionHas('success', "Attendance for Gopal Das on 23 Nov 2026 saved as present. The November 2026 payroll is paid, so its payslips don't include this change. Reopen and recalculate it if pay should change.");
+        $this->assertNotNull($this->day());
 
         $run->update(['status' => 'draft']);
         $this->mark(['mark' => 'present', 'check_in' => '09:30'])

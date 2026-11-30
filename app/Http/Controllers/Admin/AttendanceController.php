@@ -148,10 +148,9 @@ class AttendanceController extends AdminController
         if ($staff->joining_date && $date->lt($staff->joining_date)) {
             return back()->withInput()->withErrors(['date' => "{$name} joined on {$staff->joining_date->format('d M Y')}."], 'mark');
         }
+        // Admins may still change a month whose payroll is locked or paid; its
+        // payslips stay as they are until the payroll is reopened and recalculated.
         $run = PayrollRun::where('year', $date->year)->where('month', $date->month)->first();
-        if ($run && ! $run->isDraft()) {
-            return back()->with('error', "The {$run->label} payroll is {$run->status}, so its attendance can't change. Reopen the payroll first.");
-        }
 
         try {
             $attendance = $service->markManually($staff, $data['date'], $data['mark'], $data['check_in'] ?? null, $data['check_out'] ?? null, $data['note'] ?? null);
@@ -161,11 +160,14 @@ class AttendanceController extends AdminController
         AuditLog::record('attendance.marked_by_admin', $attendance, null, [
             'staff_id' => $staff->id, 'date' => $data['date'], 'mark' => $data['mark'],
             'check_in' => $data['check_in'] ?? null, 'check_out' => $data['check_out'] ?? null, 'note' => $data['note'] ?? null,
+            'payroll_status' => $run?->status,
         ]);
 
         $message = "Attendance for {$name} on {$date->format('d M Y')} saved as ".strtolower(self::MARKS[$data['mark']]).'.';
-        if ($run) {
+        if ($run?->isDraft()) {
             $message .= " Recalculate the {$run->label} payroll to include it.";
+        } elseif ($run) {
+            $message .= " The {$run->label} payroll is {$run->status}, so its payslips don't include this change. Reopen and recalculate it if pay should change.";
         }
 
         return back()->with('success', $message);
