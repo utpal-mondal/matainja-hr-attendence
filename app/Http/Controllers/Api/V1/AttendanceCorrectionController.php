@@ -62,8 +62,9 @@ class AttendanceCorrectionController extends Controller
         }
 
         $staffId = $request->user()->staff->id;
+        // Requests are allowed even when the month's payroll is locked or paid:
+        // only an admin can approve those (see approve()).
         $workDate = Carbon::parse($validated['work_date'])->toDateString();
-        $this->ensurePayrollOpen($workDate);
 
         // Compare with the recorded time for whichever side is not being changed.
         $recorded = Attendance::where('staff_id', $staffId)->whereDate('work_date', $workDate)->first();
@@ -186,7 +187,7 @@ class AttendanceCorrectionController extends Controller
         return ApiResponder::success($correction->fresh(), 'Correction rejected');
     }
 
-    /** Employees and managers can't change attendance in a month whose payroll is locked or paid. */
+    /** Managers can't approve attendance changes in a month whose payroll is locked or paid. */
     private function ensurePayrollOpen(string $workDate): void
     {
         if ($run = PayrollRun::closedFor($workDate)) {

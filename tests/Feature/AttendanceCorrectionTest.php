@@ -270,14 +270,12 @@ class AttendanceCorrectionTest extends TestCase
         return PayrollRun::create(['year' => 2026, 'month' => 11, 'period_start' => '2026-11-01', 'period_end' => '2026-11-30', 'status' => $status]);
     }
 
-    public function test_no_correction_can_be_requested_for_a_month_with_locked_payroll(): void
+    public function test_a_correction_can_be_requested_for_a_month_with_paid_payroll(): void
     {
-        $this->lockPayroll();
+        $this->lockPayroll('paid');
 
-        $this->submit('2026-11-23', '2026-11-23T09:30:00Z', '2026-11-23T18:30:00Z')
-            ->assertStatus(422)
-            ->assertJsonValidationErrors('work_date');
-        $this->assertSame(0, AttendanceCorrectionRequest::count());
+        $this->submit('2026-11-23', '2026-11-23T09:30:00Z', '2026-11-23T18:30:00Z')->assertCreated();
+        $this->assertSame('pending', AttendanceCorrectionRequest::sole()->status);
     }
 
     public function test_a_manager_cannot_approve_a_correction_once_payroll_is_locked_but_can_reject(): void
