@@ -73,6 +73,11 @@
                         <td class="small nowrap">
                             @isset($values['check_in_at'])<div><span class="muted">In:</span> {{ $time($values['check_in_at']) }}</div>@endisset
                             @isset($values['check_out_at'])<div><span class="muted">Out:</span> {{ $time($values['check_out_at']) }}</div>@endisset
+                            @if ($item->approved_values && $item->approved_values != $values)
+                                <div class="muted" style="margin-top:4px">Approved as:</div>
+                                @isset($item->approved_values['check_in_at'])<div><span class="muted">In:</span> {{ $time($item->approved_values['check_in_at']) }}</div>@endisset
+                                @isset($item->approved_values['check_out_at'])<div><span class="muted">Out:</span> {{ $time($item->approved_values['check_out_at']) }}</div>@endisset
+                            @endif
                         </td>
                         <td class="small nowrap">
                             @if ($item->status === 'pending' && $item->attendance)

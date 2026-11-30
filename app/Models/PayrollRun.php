@@ -67,6 +67,15 @@ class PayrollRun extends Model
         return $this->status === 'draft';
     }
 
+    /** The locked or paid run covering this date's month, if any: its attendance can no longer change. */
+    public static function closedFor(\DateTimeInterface|string $date): ?self
+    {
+        $date = CarbonImmutable::parse($date);
+
+        return static::where('year', $date->year)->where('month', $date->month)
+            ->where('status', '!=', 'draft')->first();
+    }
+
     /** "November 2026" */
     public function getLabelAttribute(): string
     {

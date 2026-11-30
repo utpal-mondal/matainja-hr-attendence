@@ -301,6 +301,11 @@ class EmployeePortalTest extends TestCase
         $this->post('/portal/regularization', ['work_date' => '2026-11-25', 'check_in' => '09:30', 'reason' => 'x'])->assertSessionHasErrors('work_date');
         $this->post('/portal/regularization', ['work_date' => '2026-11-23', 'check_in' => '18:00', 'check_out' => '09:00', 'reason' => 'x'])
             ->assertSessionHasErrors('check_out');
+        // Now is 15:30 in Kolkata: later times today are in the future.
+        $this->post('/portal/regularization', ['work_date' => '2026-11-24', 'check_in' => '16:00', 'reason' => 'x'])
+            ->assertSessionHasErrors('check_in');
+        $this->post('/portal/regularization', ['work_date' => '2026-11-24', 'check_in' => '09:30', 'check_out' => '18:30', 'reason' => 'x'])
+            ->assertSessionHasErrors('check_out');
 
         $this->assertSame(0, AttendanceCorrectionRequest::count());
     }

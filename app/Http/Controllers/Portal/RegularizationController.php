@@ -66,6 +66,14 @@ class RegularizationController extends PortalController
             $out = $out->addDay(); // night shift ending after midnight
         }
 
+        $now = CarbonImmutable::now($tz);
+        if ($in?->gt($now)) {
+            throw ValidationException::withMessages(['check_in' => 'Check-in time cannot be in the future.']);
+        }
+        if ($out?->gt($now)) {
+            throw ValidationException::withMessages(['check_out' => 'Check-out time cannot be in the future.']);
+        }
+
         $appTz = config('app.timezone');
         $request->merge([
             'attendance_id' => Attendance::where('staff_id', $staff->id)->whereDate('work_date', $workDate)->value('id'),

@@ -7,9 +7,12 @@ use App\Http\Controllers\Api\V1\LeaveController;
 use App\Http\Controllers\Api\V1\WfhController;
 use App\Models\AttendanceCorrectionRequest;
 use App\Models\LeaveRequest;
+use App\Models\PayrollRun;
 use App\Models\WfhRequest;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 /**
@@ -48,6 +51,10 @@ class ApprovalController extends AdminController
                 'correction' => AttendanceCorrectionRequest::where('status', 'pending')->count(),
             ],
             'tz' => $this->tz(),
+            // "2026-11" => run, for months whose attendance can no longer change.
+            'closedPayrolls' => $kind === 'correction'
+                ? PayrollRun::where('status', '!=', 'draft')->get()->keyBy(fn (PayrollRun $run) => sprintf('%04d-%02d', $run->year, $run->month))
+                : collect(),
         ]);
     }
 
@@ -60,6 +67,10 @@ class ApprovalController extends AdminController
         // The leave API reads "comments"; WFH and corrections read "comment".
         $request->merge(['comments' => $request->input('comment')]);
 
+        if ($kind === 'correction' && $decision === 'approve') {
+            $this->mergeEditedCorrectionTimes($request);
+        }
+
         $response = match ($kind) {
             'leave' => app(LeaveController::class)->{$decision}($request, LeaveRequest::findOrFail($id)),
             'wfh' => app(WfhController::class)->{$decision}($request, WfhRequest::findOrFail($id)),
@@ -67,5 +78,43 @@ class ApprovalController extends AdminController
         };
 
         return $this->backFromApi($response, $decision === 'approve' ? 'Approved.' : 'Rejected.');
+    }
+
+    /**
+     * The approve dialog lets the admin adjust a correction's times. They are
+     * entered in office time and passed on as "approved_values" in the app
+     * timezone, like the times employees request.
+     */
+    private function mergeEditedCorrectionTimes(Request $request): void
+    {
+        if (! $request->hasAny(['check_in_at', 'check_out_at'])) {
+            return;
+        }
+
+        $request->validate([
+            'check_in_at' => ['nullable', 'date_format:Y-m-d\TH:i', 'required_without:check_out_at'],
+            'check_out_at' => ['nullable', 'date_format:Y-m-d\TH:i'],
+        ], [
+            'check_in_at.required_without' => 'Enter the check-in time, check-out time, or both.',
+        ]);
+
+        $tz = $this->tz();
+        $now = CarbonImmutable::now($tz);
+        $parse = fn (?string $value) => $value ? CarbonImmutable::createFromFormat('Y-m-d\TH:i', $value, $tz)->startOfMinute() : null;
+        $in = $parse($request->input('check_in_at'));
+        $out = $parse($request->input('check_out_at'));
+
+        if ($in?->gt($now) || $out?->gt($now)) {
+            throw ValidationException::withMessages(['check_in_at' => 'Corrected times cannot be in the future.']);
+        }
+        if ($in && $out && $out->lte($in)) {
+            throw ValidationException::withMessages(['check_out_at' => 'Check-out must be after check-in.']);
+        }
+
+        $appTz = config('app.timezone');
+        $request->merge(['approved_values' => array_filter([
+            'check_in_at' => $in?->setTimezone($appTz)->format('Y-m-d H:i:s'),
+            'check_out_at' => $out?->setTimezone($appTz)->format('Y-m-d H:i:s'),
+        ])]);
     }
 }
