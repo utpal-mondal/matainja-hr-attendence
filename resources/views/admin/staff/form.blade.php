@@ -191,7 +191,40 @@
     </form>
 
     @if ($staff->exists)
-        @php $wfhLabels = ['approved' => ['Approved', 'ok'], 'pending' => ['Waiting for approval', 'warn'], 'rejected' => ['Rejected', 'bad'], 'cancelled' => ['Cancelled', '']]; @endphp
+        @php $fmtAllow = fn ($d) => rtrim(rtrim(number_format((float) $d, 1), '0'), '.'); @endphp
+        <div class="card" id="allowances" style="margin-top:16px">
+            <div class="card-head">
+                <h2>Leave & WFH allowance {{ $today->year }}</h2>
+                <span class="muted small">Days {{ $staff->first_name }} may take this year. With 0 left they can't apply. Unpaid leave has no limit.</span>
+            </div>
+            <form method="POST" action="{{ route('admin.staff.allowances.update', $staff) }}" class="card-body">
+                @csrf
+                @method('PUT')
+                <input type="hidden" name="year" value="{{ $today->year }}">
+                <div class="form-grid">
+                    @foreach ($allowance['leave']->where('limited', true) as $row)
+                        <div class="field">
+                            <label for="allow_{{ $row['leave_type']['id'] }}">{{ $row['leave_type']['name'] }}</label>
+                            <input id="allow_{{ $row['leave_type']['id'] }}" type="number" min="0" max="366" step="0.5"
+                                   name="leave[{{ $row['leave_type']['id'] }}]" value="{{ old('leave.'.$row['leave_type']['id'], $fmtAllow($row['entitled'])) }}"
+                                   class="{{ $errors->has('leave.'.$row['leave_type']['id']) ? 'is-invalid' : '' }}">
+                            <div class="muted small">{{ $fmtAllow($row['available']) }} left · {{ $fmtAllow($row['used']) }} used{{ $row['pending'] > 0 ? ' · '.$fmtAllow($row['pending']).' pending' : '' }}</div>
+                        </div>
+                    @endforeach
+                    <div class="field">
+                        <label for="allow_wfh">Work from home</label>
+                        <input id="allow_wfh" type="number" min="0" max="366" step="0.5" name="wfh_days"
+                               value="{{ old('wfh_days', $fmtAllow($allowance['wfh']['allowed'])) }}" class="{{ $errors->has('wfh_days') ? 'is-invalid' : '' }}">
+                        <div class="muted small">{{ $fmtAllow($allowance['wfh']['available']) }} left · {{ $fmtAllow($allowance['wfh']['used']) }} used{{ $allowance['wfh']['pending'] > 0 ? ' · '.$fmtAllow($allowance['wfh']['pending']).' pending' : '' }}</div>
+                    </div>
+                </div>
+                <div class="actions" style="justify-content:flex-end">
+                    <button type="submit" class="btn primary">Save allowance</button>
+                </div>
+            </form>
+        </div>
+
+        @php $wfhLabels =['approved' => ['Approved', 'ok'], 'pending' => ['Waiting for approval', 'warn'], 'rejected' => ['Rejected', 'bad'], 'cancelled' => ['Cancelled', '']]; @endphp
         <div class="card" id="wfh" style="margin-top:16px">
             <div class="card-head">
                 <h2>Work from home</h2>

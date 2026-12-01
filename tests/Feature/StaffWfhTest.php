@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Staff;
 use App\Models\User;
 use App\Models\WfhRequest;
+use App\Services\AllowanceService;
 use App\Services\AttendanceService;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -29,6 +30,7 @@ class StaffWfhTest extends TestCase
         $this->actingAs($this->admin);
 
         $this->staff = Staff::create(['employee_code' => 'EMP-401', 'first_name' => 'Asha', 'last_name' => 'Roy', 'employment_status' => 'active']);
+        app(AllowanceService::class)->set($this->staff, 2026, [], 30);
     }
 
     protected function tearDown(): void

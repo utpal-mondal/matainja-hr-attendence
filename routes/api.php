@@ -26,6 +26,7 @@ use App\Http\Controllers\Api\V1\ReportController;
 use App\Http\Controllers\Api\V1\ShiftAssignmentController;
 use App\Http\Controllers\Api\V1\ShiftController;
 use App\Http\Controllers\Api\V1\StaffController;
+use App\Http\Controllers\Api\V1\StaffLeaveWfhController;
 use App\Http\Controllers\Api\V1\TaxController;
 use App\Http\Controllers\Api\V1\TeamController;
 use App\Http\Controllers\Api\V1\TicketController;
@@ -117,6 +118,18 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::post('/wfh/requests', [WfhController::class, 'store'])->name('wfh.store');
         Route::post('/wfh/requests/{wfhRequest}/approve', [WfhController::class, 'approve'])->middleware('role:Manager,HR Admin,Super Admin')->name('wfh.approve');
         Route::post('/wfh/requests/{wfhRequest}/reject', [WfhController::class, 'reject'])->middleware('role:Manager,HR Admin,Super Admin')->name('wfh.reject');
+
+        // Leave / WFH added (already approved) or cancelled by HR for an employee
+        Route::middleware('role:HR Admin,Super Admin')->name('staff.')->scopeBindings()->group(function () {
+            Route::post('/staff/{staff}/leave', [StaffLeaveWfhController::class, 'storeLeave'])->name('leave.store');
+            Route::post('/staff/{staff}/leave/{leaveRequest}/cancel', [StaffLeaveWfhController::class, 'cancelLeave'])->name('leave.cancel');
+            Route::post('/staff/{staff}/wfh', [StaffLeaveWfhController::class, 'storeWfh'])->name('wfh.store');
+            Route::post('/staff/{staff}/wfh/{wfhRequest}/cancel', [StaffLeaveWfhController::class, 'cancelWfh'])->name('wfh.cancel');
+            Route::put('/staff/{staff}/allowances', [StaffLeaveWfhController::class, 'setAllowances'])->name('allowances.update');
+        });
+        Route::post('/allowances/defaults', [StaffLeaveWfhController::class, 'applyDefaults'])
+            ->middleware('role:HR Admin,Super Admin')->name('allowances.defaults');
+        Route::get('/wfh/balance', [WfhController::class, 'balance'])->name('wfh.balance');
 
         // Dashboards & reports
         Route::get('/dashboard/employee', [DashboardController::class, 'employee'])->name('dashboard.employee');

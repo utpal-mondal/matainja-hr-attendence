@@ -141,6 +141,11 @@ class Staff extends Model
         return $this->hasMany(WfhRequest::class);
     }
 
+    public function wfhAllowances(): HasMany
+    {
+        return $this->hasMany(WfhAllowance::class);
+    }
+
     public function payslips(): HasMany
     {
         return $this->hasMany(Payslip::class);

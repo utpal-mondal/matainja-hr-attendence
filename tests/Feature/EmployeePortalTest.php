@@ -15,6 +15,7 @@ use App\Models\Shift;
 use App\Models\Staff;
 use App\Models\User;
 use App\Models\WfhRequest;
+use App\Services\AllowanceService;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -373,6 +374,7 @@ class EmployeePortalTest extends TestCase
     public function test_wfh_request_is_sent_for_approval(): void
     {
         $staff = $this->employee();
+        app(AllowanceService::class)->set($staff, 2026, [], 10);
         $this->actingAs($staff->user);
 
         $this->post('/portal/wfh', ['from_date' => '2026-11-26', 'to_date' => '2026-11-27', 'reason' => 'Plumber visit'])

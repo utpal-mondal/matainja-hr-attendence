@@ -10,7 +10,9 @@ use App\Models\LeaveApproval;
 use App\Models\LeaveBalance;
 use App\Models\LeaveRequest;
 use App\Models\LeaveType;
+use App\Models\Staff;
 use App\Models\User;
+use App\Services\AllowanceService;
 use App\Support\ApiResponder;
 use App\Support\ReferenceCache;
 use Carbon\Carbon;
@@ -33,21 +35,16 @@ class LeaveController extends Controller
             return ApiResponder::error('You do not have permission to perform this action.', 403);
         }
 
-        $balances = LeaveBalance::with('leaveType')
-            ->where('staff_id', $staffId)
-            ->where('year', $request->query('year', now()->year))
-            ->get()
-            ->map(fn ($b) => [
-                'leave_type' => $b->leaveType?->only('id', 'name', 'code'),
-                'year' => $b->year,
-                'opening' => $b->opening,
-                'accrued' => $b->accrued,
-                'used' => $b->used,
-                'pending' => $b->pending,
-                'available' => $b->available,
-            ]);
+        $staff = Staff::find($staffId);
+        if (! $staff) {
+            return ApiResponder::success([], 'Leave balances retrieved');
+        }
 
-        return ApiResponder::success($balances, 'Leave balances retrieved');
+        // Every leave type, with the allowance HR set (0 when not set).
+        // "available" is null for unpaid types, which have no limit.
+        $balances = app(AllowanceService::class)->leaveSummary($staff, (int) $request->query('year', now()->year));
+
+        return ApiResponder::success($balances->values(), 'Leave balances retrieved');
     }
 
     public function index(Request $request): JsonResponse
@@ -81,7 +78,10 @@ class LeaveController extends Controller
 
         $from = Carbon::parse($validated['from_date']);
         $to = Carbon::parse($validated['to_date']);
-        $totalDays = $request->boolean('partial_day') ? 0.5 : $from->diffInDays($to) + 1;
+        $totalDays = $request->boolean('partial_day') ? 0.5 : \App\Services\LeaveService::workingDays($from, $to);
+        if ($totalDays <= 0) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['from_date' => 'Pick at least one working day (Mon - Fri); weekends are not counted as leave.']);
+        }
 
         $overlap = LeaveRequest::where('staff_id', $staff->id)
             ->whereIn('status', ['pending', 'approved'])
@@ -93,6 +93,9 @@ class LeaveController extends Controller
         if ($overlap) {
             return ApiResponder::error('This request overlaps an existing leave request.', 409);
         }
+
+        // Nothing left of the allowance HR set -> refused with a message.
+        app(AllowanceService::class)->ensureLeaveAvailable($staff, LeaveType::findOrFail($validated['leave_type_id']), (float) $totalDays, $from->year);
 
         $attachmentPath = $request->hasFile('attachment')
             ? $request->file('attachment')->store('leave-attachments', 'local')

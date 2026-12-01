@@ -61,6 +61,9 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::post('/employees/{staff}/leave/{leaveRequest}/cancel', [Admin\StaffLeaveController::class, 'cancel'])
             ->scopeBindings()->name('staff.leave.cancel');
 
+        // Yearly leave / WFH allowance
+        Route::put('/employees/{staff}/allowances', [Admin\StaffLeaveController::class, 'allowances'])->name('staff.allowances.update');
+
         // Employee salary (payroll setup)
         Route::get('/employees/{staff}/salary', [Admin\StaffSalaryController::class, 'show'])->name('staff.salary');
         Route::put('/employees/{staff}/salary/profile', [Admin\StaffSalaryController::class, 'updateProfile'])->name('staff.salary.profile');

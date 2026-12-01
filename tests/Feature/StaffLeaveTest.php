@@ -8,6 +8,7 @@ use App\Models\LeaveType;
 use App\Models\PayrollRun;
 use App\Models\Staff;
 use App\Models\User;
+use App\Services\AllowanceService;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -36,6 +37,7 @@ class StaffLeaveTest extends TestCase
         $this->casual = LeaveType::create(['name' => 'Casual Leave', 'code' => 'CL', 'paid' => true, 'max_days' => 12]);
         LeaveType::create(['name' => 'Loss of Pay', 'code' => 'LOP', 'paid' => false]);
         $this->staff = Staff::create(['employee_code' => 'EMP-601', 'first_name' => 'Rina', 'last_name' => 'Sen', 'employment_status' => 'active']);
+        app(AllowanceService::class)->set($this->staff, 2026, [$this->casual->id => 30], null);
     }
 
     protected function tearDown(): void
@@ -74,7 +76,8 @@ class StaffLeaveTest extends TestCase
         $this->assertSame(2.0, $this->used());
         $this->assertDatabaseHas('audit_logs', ['action' => 'leave.added_by_admin']);
 
-        $this->get(route('admin.staff.edit', $this->staff))->assertSee('Fever')->assertSee('Boss (added by admin)')->assertSee('Casual Leave 2 used');
+        $this->get(route('admin.staff.edit', $this->staff))->assertSee('Fever')->assertSee('Boss (added by admin)')->assertSee('Casual Leave 28 left')
+            ->assertSee('WFH allowance 2026');
         $this->get(route('admin.attendance.index', ['date' => '2026-11-23']))->assertSee('On leave · Casual Leave');
     }
 

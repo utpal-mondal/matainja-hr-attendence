@@ -8,6 +8,7 @@ use App\Models\LeaveType;
 use App\Models\Shift;
 use App\Models\Staff;
 use App\Models\User;
+use App\Services\AllowanceService;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -63,6 +64,7 @@ class NotificationEventsTest extends TestCase
     public function test_leave_request_notifies_manager_and_admins_then_the_employee_on_decision(): void
     {
         $type = LeaveType::create(['name' => 'Casual', 'code' => 'CL']);
+        app(AllowanceService::class)->set($this->staff, 2026, [$type->id => 10], null);
 
         Sanctum::actingAs($this->employee);
         $id = $this->postJson('/api/v1/leave/requests', [
@@ -87,6 +89,7 @@ class NotificationEventsTest extends TestCase
     public function test_the_current_manager_can_approve_leave_routed_before_they_were_assigned(): void
     {
         $type = LeaveType::create(['name' => 'Sick', 'code' => 'SL']);
+        app(AllowanceService::class)->set($this->staff, 2026, [$type->id => 10], null);
         $managerStaffId = $this->staff->manager_id;
         $this->staff->update(['manager_id' => null]); // no manager yet: routed to HR
 
@@ -103,6 +106,7 @@ class NotificationEventsTest extends TestCase
 
     public function test_wfh_rejection_notifies_the_employee(): void
     {
+        app(AllowanceService::class)->set($this->staff, 2026, [], 10);
         Sanctum::actingAs($this->employee);
         $id = $this->postJson('/api/v1/wfh/requests', [
             'from_date' => '2026-11-26', 'to_date' => '2026-11-26', 'reason' => 'Plumber visit',

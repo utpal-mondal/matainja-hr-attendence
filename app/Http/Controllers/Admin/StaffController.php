@@ -12,6 +12,7 @@ use App\Models\Shift;
 use App\Models\Staff;
 use App\Models\Team;
 use App\Models\User;
+use App\Services\AllowanceService;
 use App\Services\LeaveService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -107,6 +108,10 @@ class StaffController extends AdminController
                 ->orderByDesc('from_date')->limit(10)->get(),
             'leaveTypes' => LeaveType::orderBy('name')->get(['id', 'name', 'paid']),
             'leaveBalances' => app(LeaveService::class)->balanceLabels($staff, $this->today()->year),
+            'allowance' => [
+                'leave' => app(AllowanceService::class)->leaveSummary($staff, $this->today()->year),
+                'wfh' => app(AllowanceService::class)->wfhSummary($staff, $this->today()->year),
+            ],
         ]);
     }
 

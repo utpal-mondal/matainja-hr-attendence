@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
+use App\Models\Staff;
 use App\Models\WfhRequest;
+use App\Services\AllowanceService;
 use App\Support\ApiResponder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -38,12 +40,33 @@ class WfhController extends Controller
             'reason' => ['required', 'string', 'max:2000'],
         ]);
 
+        $staff = $request->user()->staff;
+        // Nothing left of the allowance HR set -> refused with a message.
+        app(AllowanceService::class)->ensureWfhAvailable($staff, $validated['from_date'], $validated['to_date']);
+
         $wfh = WfhRequest::create([
-            'staff_id' => $request->user()->staff->id,
+            'staff_id' => $staff->id,
             ...$validated,
         ]);
 
         return ApiResponder::success($wfh, 'WFH request submitted', 201);
+    }
+
+    /** GET /wfh/balance?staff_id=&year= — the WFH allowance and what is left. */
+    public function balance(Request $request): JsonResponse
+    {
+        $staffId = $request->query('staff_id', $request->user()->staff?->id);
+        if (! $request->user()->isAdmin() && $staffId != $request->user()->staff?->id) {
+            return ApiResponder::error('You do not have permission to perform this action.', 403);
+        }
+        $staff = Staff::find($staffId);
+        $year = (int) $request->query('year', now()->year);
+
+        return ApiResponder::success(
+            $staff ? app(AllowanceService::class)->wfhSummary($staff, $year)
+                : ['year' => $year, 'allowed' => 0, 'used' => 0, 'pending' => 0, 'available' => 0],
+            'WFH balance retrieved'
+        );
     }
 
     public function approve(Request $request, WfhRequest $wfhRequest): JsonResponse

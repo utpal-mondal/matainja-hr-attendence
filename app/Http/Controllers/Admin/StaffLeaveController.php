@@ -6,6 +6,7 @@ use App\Models\AuditLog;
 use App\Models\LeaveRequest;
 use App\Models\LeaveType;
 use App\Models\Staff;
+use App\Services\AllowanceService;
 use App\Services\LeaveService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -49,6 +50,26 @@ class StaffLeaveController extends AdminController
         }
 
         return redirect()->to(route('admin.staff.edit', $staff).'#leave')->with('success', $message);
+    }
+
+    /** Yearly leave (per paid type) and work-from-home allowance. */
+    public function allowances(Request $request, Staff $staff, AllowanceService $allowances): RedirectResponse
+    {
+        $data = $request->validate([
+            'year' => ['required', 'integer', 'between:2000,2100'],
+            'leave' => ['sometimes', 'array'],
+            'leave.*' => ['nullable', 'numeric', 'min:0', 'max:366'],
+            'wfh_days' => ['nullable', 'numeric', 'min:0', 'max:366'],
+        ]);
+        $leave = collect($data['leave'] ?? [])->filter(fn ($d, $id) => LeaveType::whereKey($id)->exists())->all();
+        $year = (int) $data['year'];
+        $before = ['leave' => $allowances->leaveSummary($staff, $year)->all(), 'wfh' => $allowances->wfhSummary($staff, $year)];
+        $allowances->set($staff, $year, $leave, $data['wfh_days'] ?? null);
+        AuditLog::record('allowances.updated', $staff, $before,
+            ['leave' => $allowances->leaveSummary($staff, $year)->all(), 'wfh' => $allowances->wfhSummary($staff, $year)]);
+
+        return redirect()->to(route('admin.staff.edit', $staff).'#allowances')
+            ->with('success', "Allowance for {$staff->full_name} saved for {$year}.");
     }
 
     public function cancel(Staff $staff, LeaveRequest $leaveRequest): RedirectResponse

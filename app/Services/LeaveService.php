@@ -41,7 +41,11 @@ class LeaveService
             ]);
         }
 
-        $days = $halfDay ? 0.5 : $from->diffInDays($to) + 1;
+        $days = $halfDay ? 0.5 : self::workingDays($from, $to);
+        if ($days <= 0) {
+            throw ValidationException::withMessages(['from_date' => 'Pick at least one working day (Mon - Fri); weekends are not counted as leave.']);
+        }
+        app(AllowanceService::class)->ensureLeaveAvailable($staff, $type, (float) $days, $from->year, byAdmin: true);
 
         return DB::transaction(function () use ($staff, $type, $from, $to, $halfDay, $reason, $approver, $days) {
             $leave = $staff->leaveRequests()->create([
@@ -67,6 +71,19 @@ class LeaveService
 
             return $leave->load('leaveType');
         });
+    }
+
+    /** Working days (Mon - Fri) from $from to $to inclusive; weekends are not counted as leave. */
+    public static function workingDays(\DateTimeInterface $from, \DateTimeInterface $to): float
+    {
+        $n = 0;
+        for ($d = CarbonImmutable::parse($from)->startOfDay(); $d->lte(CarbonImmutable::parse($to)->startOfDay()); $d = $d->addDay()) {
+            if ($d->isoWeekday() <= 5) {
+                $n++;
+            }
+        }
+
+        return (float) $n;
     }
 
     /** Cancel approved leave and give the days back to the balance. */
