@@ -2,12 +2,15 @@
 
 namespace Tests\Feature;
 
+use App\Models\Branch;
+use App\Models\Holiday;
 use App\Models\LeaveBalance;
 use App\Models\LeaveType;
 use App\Models\Staff;
 use App\Models\User;
 use App\Services\AllowanceService;
 use App\Services\AttendanceService;
+use App\Services\LeaveService;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -91,6 +94,27 @@ class StaffLeaveWfhApiTest extends TestCase
         $this->getJson('/api/v1/leave/balances')->assertOk();
         Sanctum::actingAs($this->hr);
         $this->putJson("/api/v1/staff/{$this->staff->id}/allowances", ['year' => 2026, 'wfh_days' => 0])->assertOk();
+    }
+
+    public function test_weekends_and_holidays_are_not_taken_from_leave_or_wfh(): void
+    {
+        Holiday::create(['holiday_date' => '2026-12-25', 'name' => 'Christmas', 'type' => 'Public']); // Friday
+        Holiday::create(['holiday_date' => '2026-12-24', 'name' => 'Other branch day', 'type' => 'Optional', 'branch_id' => Branch::create(['name' => 'Other', 'code' => 'OT'])->id]);
+
+        // Thu 24 Dec .. Mon 28 Dec: Thu + Mon (Fri is a holiday, Sat / Sun are weekend).
+        $this->postJson("/api/v1/staff/{$this->staff->id}/leave", [
+            'leave_type_id' => $this->casual->id, 'from_date' => '2026-12-24', 'to_date' => '2026-12-28',
+        ])->assertCreated()->assertJsonPath('data.total_days', '2.0');
+
+        // Only a holiday: nothing to take.
+        Holiday::create(['holiday_date' => '2026-12-31', 'name' => 'Year end', 'type' => 'Public']);
+        $this->postJson("/api/v1/staff/{$this->staff->id}/leave", [
+            'leave_type_id' => $this->casual->id, 'from_date' => '2026-12-31', 'to_date' => '2026-12-31',
+        ])->assertUnprocessable()->assertJsonPath('errors.from_date.0', LeaveService::NO_WORKING_DAY);
+
+        // WFH Mon 21 .. Fri 25 Dec: Mon, Tue, Thu (Wed is everyone's WFH day, Fri a holiday).
+        $this->postJson("/api/v1/staff/{$this->staff->id}/wfh", ['from_date' => '2026-12-21', 'to_date' => '2026-12-25'])->assertCreated();
+        $this->getJson("/api/v1/wfh/balance?staff_id={$this->staff->id}")->assertJsonPath('data.used', 3);
     }
 
     public function test_hr_cannot_add_more_than_the_allowance_and_defaults_fill_only_missing_ones(): void

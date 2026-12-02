@@ -78,9 +78,11 @@ class LeaveController extends Controller
 
         $from = Carbon::parse($validated['from_date']);
         $to = Carbon::parse($validated['to_date']);
-        $totalDays = $request->boolean('partial_day') ? 0.5 : \App\Services\LeaveService::workingDays($from, $to);
+        // Weekends and holidays are not taken from the balance.
+        $working = \App\Services\LeaveService::workingDays($from, $to, $staff);
+        $totalDays = $request->boolean('partial_day') ? min(0.5, $working) : $working;
         if ($totalDays <= 0) {
-            throw \Illuminate\Validation\ValidationException::withMessages(['from_date' => 'Pick at least one working day (Mon - Fri); weekends are not counted as leave.']);
+            throw \Illuminate\Validation\ValidationException::withMessages(['from_date' => \App\Services\LeaveService::NO_WORKING_DAY]);
         }
 
         $overlap = LeaveRequest::where('staff_id', $staff->id)

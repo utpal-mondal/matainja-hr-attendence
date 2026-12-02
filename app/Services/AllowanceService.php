@@ -88,16 +88,21 @@ class AllowanceService
         throw ValidationException::withMessages(['leave_type_id' => $message]);
     }
 
-    /** Days of a WFH range that count against the allowance, per year. */
-    public function wfhDays(string $from, string $to, ?int $onlyYear = null): float
+    /**
+     * Days of a WFH range that count against the allowance, per year:
+     * weekdays that are neither the company WFH weekday nor a holiday for
+     * $staff.
+     */
+    public function wfhDays(string $from, string $to, ?int $onlyYear = null, ?Staff $staff = null): float
     {
         $skip = $this->attendance->wfhWeekdays();
+        $holidays = array_flip(LeaveService::holidayDates(CarbonImmutable::parse($from), CarbonImmutable::parse($to), $staff));
         $days = 0;
         for ($d = CarbonImmutable::parse($from); $d->lte(CarbonImmutable::parse($to)); $d = $d->addDay()) {
             if ($onlyYear !== null && $d->year !== $onlyYear) {
                 continue;
             }
-            if ($d->isoWeekday() >= 6 || in_array($d->isoWeekday(), $skip, true)) {
+            if ($d->isoWeekday() >= 6 || in_array($d->isoWeekday(), $skip, true) || isset($holidays[$d->toDateString()])) {
                 continue;
             }
             $days++;
@@ -116,8 +121,8 @@ class AllowanceService
             ->when($ignoreRequestId, fn ($q) => $q->whereKeyNot($ignoreRequestId))
             ->whereDate('from_date', '<=', "{$year}-12-31")->whereDate('to_date', '>=', "{$year}-01-01")
             ->get()
-            ->each(function (WfhRequest $w) use ($year, &$used, &$pending) {
-                $n = $this->wfhDays($w->from_date->toDateString(), $w->to_date->toDateString(), $year);
+            ->each(function (WfhRequest $w) use ($year, $staff, &$used, &$pending) {
+                $n = $this->wfhDays($w->from_date->toDateString(), $w->to_date->toDateString(), $year, $staff);
                 $w->status === 'approved' ? $used += $n : $pending += $n;
             });
 
@@ -136,7 +141,7 @@ class AllowanceService
         $fromYear = CarbonImmutable::parse($from)->year;
         $toYear = CarbonImmutable::parse($to)->year;
         for ($year = $fromYear; $year <= $toYear; $year++) {
-            $need = $this->wfhDays($from, $to, $year);
+            $need = $this->wfhDays($from, $to, $year, $staff);
             if ($need <= 0) {
                 continue;
             }

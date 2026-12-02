@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Holiday;
 use App\Models\LeaveBalance;
 use App\Models\LeaveRequest;
 use App\Models\LeaveType;
@@ -41,9 +42,10 @@ class LeaveService
             ]);
         }
 
-        $days = $halfDay ? 0.5 : self::workingDays($from, $to);
+        $working = self::workingDays($from, $to, $staff);
+        $days = $halfDay ? min(0.5, $working) : $working;
         if ($days <= 0) {
-            throw ValidationException::withMessages(['from_date' => 'Pick at least one working day (Mon - Fri); weekends are not counted as leave.']);
+            throw ValidationException::withMessages(['from_date' => self::NO_WORKING_DAY]);
         }
         app(AllowanceService::class)->ensureLeaveAvailable($staff, $type, (float) $days, $from->year, byAdmin: true);
 
@@ -73,17 +75,42 @@ class LeaveService
         });
     }
 
-    /** Working days (Mon - Fri) from $from to $to inclusive; weekends are not counted as leave. */
-    public static function workingDays(\DateTimeInterface $from, \DateTimeInterface $to): float
+    public const NO_WORKING_DAY = 'Pick at least one working day. Weekends and holidays are not counted as leave.';
+
+    /**
+     * Working days from $from to $to inclusive: Mon - Fri that are not a
+     * holiday for $staff (company-wide or their branch). Weekends and
+     * holidays are not taken from the leave / WFH balance.
+     */
+    public static function workingDays(\DateTimeInterface $from, \DateTimeInterface $to, ?Staff $staff = null): float
     {
+        $start = CarbonImmutable::parse($from)->startOfDay();
+        $end = CarbonImmutable::parse($to)->startOfDay();
+        $holidays = array_flip(self::holidayDates($start, $end, $staff));
         $n = 0;
-        for ($d = CarbonImmutable::parse($from)->startOfDay(); $d->lte(CarbonImmutable::parse($to)->startOfDay()); $d = $d->addDay()) {
-            if ($d->isoWeekday() <= 5) {
+        for ($d = $start; $d->lte($end); $d = $d->addDay()) {
+            if ($d->isoWeekday() <= 5 && ! isset($holidays[$d->toDateString()])) {
                 $n++;
             }
         }
 
         return (float) $n;
+    }
+
+    /**
+     * Holiday dates (Y-m-d) between $from and $to that apply to $staff:
+     * company-wide ones and their branch's (same rule as payroll).
+     *
+     * @return list<string>
+     */
+    public static function holidayDates(\DateTimeInterface $from, \DateTimeInterface $to, ?Staff $staff = null): array
+    {
+        return Holiday::whereDate('holiday_date', '>=', CarbonImmutable::parse($from)->toDateString())
+            ->whereDate('holiday_date', '<=', CarbonImmutable::parse($to)->toDateString())
+            ->where(fn ($q) => $q->whereNull('branch_id')->when($staff?->branch_id, fn ($q2, $b) => $q2->orWhere('branch_id', $b)))
+            ->get(['holiday_date'])
+            ->map(fn (Holiday $h) => $h->holiday_date->toDateString())
+            ->unique()->values()->all();
     }
 
     /** Cancel approved leave and give the days back to the balance. */
