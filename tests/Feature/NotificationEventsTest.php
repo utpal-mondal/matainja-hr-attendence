@@ -191,4 +191,19 @@ class NotificationEventsTest extends TestCase
 
         $this->assertSame(0, InAppNotification::count());
     }
+
+    public function test_check_in_notification_shows_the_office_time_not_utc(): void
+    {
+        $branch = \App\Models\Branch::create(['name' => 'Kolkata', 'code' => 'KOL', 'timezone' => 'Asia/Kolkata', 'status' => 'active']);
+        $this->staff->update(['branch_id' => $branch->id]);
+
+        Sanctum::actingAs($this->employee);
+        \App\Models\Attendance::create([
+            'staff_id' => $this->staff->id, 'work_date' => '2026-11-24',
+            'check_in_at' => Carbon::parse('2026-11-24 06:00:00', 'UTC'), 'status' => 'present',
+        ]);
+
+        $body = InAppNotification::where('user_id', $this->employee->id)->where('type', 'attendance')->value('body');
+        $this->assertSame('You checked in at 11:30 AM.', $body);
+    }
 }

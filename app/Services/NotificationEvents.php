@@ -6,6 +6,7 @@ use App\Models\Announcement;
 use App\Models\AssetAssignment;
 use App\Models\Attendance;
 use App\Models\AttendanceCorrectionRequest;
+use App\Models\Branch;
 use App\Models\Document;
 use App\Models\ExpenseClaim;
 use App\Models\Holiday;
@@ -105,7 +106,7 @@ class NotificationEvents
         // which covers both a new row and an update.
         Attendance::saved(function (Attendance $a) use ($n) {
             if ($a->isDirty('check_in_at') && $a->check_in_at && $a->getOriginal('check_in_at') === null) {
-                $n()->confirm($a->staff_id, 'attendance', 'Checked in', 'You checked in at '.self::clock($a->check_in_at).'.', ['attendance_id' => $a->id]);
+                $n()->confirm($a->staff_id, 'attendance', 'Checked in', 'You checked in at '.self::clock($a->check_in_at, $a->staff?->branch?->timezone).'.', ['attendance_id' => $a->id]);
             }
             if ($a->isDirty('check_out_at') && $a->check_out_at && $a->getOriginal('check_out_at') === null) {
                 $worked = (int) $a->worked_minutes;
@@ -282,9 +283,24 @@ class NotificationEvents
             .' for '.self::range($leave->from_date, $leave->to_date)." ({$daysText})";
     }
 
-    private static function clock(?CarbonInterface $at): string
+    /**
+     * Times are stored in UTC (app.timezone); text shown to people uses the
+     * office timezone (the branch's, else the first branch that has one),
+     * the same rule as the web panel and WfhService.
+     */
+    private static function officeTz(?string $branchTz = null): string
     {
-        return $at?->copy()->timezone(config('app.timezone'))->format('h:i A') ?? '';
+        if ($branchTz !== null && $branchTz !== '') {
+            return $branchTz;
+        }
+
+        return once(fn () => Branch::query()->whereNotNull('timezone')->where('timezone', '!=', '')
+            ->orderBy('id')->value('timezone') ?: config('app.timezone'));
+    }
+
+    private static function clock(?CarbonInterface $at, ?string $branchTz = null): string
+    {
+        return $at?->copy()->timezone(self::officeTz($branchTz))->format('h:i A') ?? '';
     }
 
     private static function day(?CarbonInterface $date): string
@@ -294,7 +310,7 @@ class NotificationEvents
 
     private static function when(?CarbonInterface $at): string
     {
-        return $at?->copy()->timezone(config('app.timezone'))->format('d M, h:i A') ?? '';
+        return $at?->copy()->timezone(self::officeTz())->format('d M, h:i A') ?? '';
     }
 
     private static function range(?CarbonInterface $from, ?CarbonInterface $to): string
