@@ -25,10 +25,17 @@
                     <dt>Employee code</dt><dd>{{ $staff->employee_code ?: '—' }}</dd>
                     <dt>Email</dt><dd>{{ $staff->email ?: $user->email }}</dd>
                     <dt>Phone</dt><dd>{{ $staff->phone ?: '—' }}</dd>
+                    <dt>Personal email</dt><dd>{{ $staff->personal_email ?: '—' }}</dd>
+                    <dt>Date of birth</dt><dd>{{ $d($staff->date_of_birth) }}</dd>
+                    <dt>Present address</dt><dd style="white-space:pre-line">{{ $staff->present_address ?: '—' }}</dd>
+                    <dt>Permanent address</dt><dd style="white-space:pre-line">{{ $staff->permanent_address ?: '—' }}</dd>
+                    <dt>City / ZIP</dt><dd>{{ collect([$staff->city, $staff->zip_code])->filter()->implode(' – ') ?: '—' }}</dd>
+                    <dt>Attendance ID</dt><dd>{{ $staff->attendance_code ?: '—' }}</dd>
                     <dt>Department</dt><dd>{{ $staff->department?->name ?? '—' }}</dd>
                     <dt>Designation</dt><dd>{{ $staff->designation?->title ?? ($staff->position ?: '—') }}</dd>
                     <dt>Team</dt><dd>{{ $staff->team?->name ?? '—' }}</dd>
                     <dt>Reports to</dt><dd>{{ $staff->manager?->full_name ?? '—' }}</dd>
+                    <dt>Project manager</dt><dd>{{ $staff->projectManager?->full_name ?? '—' }}</dd>
                     <dt>Branch</dt><dd>{{ $staff->branch?->name ?? '—' }}</dd>
                     <dt>Joining date</dt><dd>{{ $d($staff->joining_date) }}</dd>
                     <dt>Shift</dt><dd>

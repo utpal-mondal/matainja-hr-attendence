@@ -19,7 +19,7 @@ class StaffController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        $query = Staff::query()->with(['department', 'designation', 'branch', 'team', 'manager', 'currentShiftAssignment.shift']);
+        $query = Staff::query()->with(['department', 'designation', 'branch', 'team', 'manager', 'projectManager', 'currentShiftAssignment.shift']);
 
         $user = $request->user();
 
@@ -84,7 +84,7 @@ class StaffController extends Controller
         AuditLog::record('staff.created', $staff, null, $staff->toArray());
 
         return ApiResponder::success(
-            new StaffResource($staff->load(['department', 'designation', 'branch', 'team', 'manager', 'currentShiftAssignment.shift'])),
+            new StaffResource($staff->load(['department', 'designation', 'branch', 'team', 'manager', 'projectManager', 'currentShiftAssignment.shift'])),
             'Staff created successfully',
             201
         );
@@ -101,7 +101,7 @@ class StaffController extends Controller
         }
 
         return ApiResponder::success(
-            new StaffResource($staff->load(['department', 'designation', 'branch', 'team', 'manager', 'currentShiftAssignment.shift', 'user'])),
+            new StaffResource($staff->load(['department', 'designation', 'branch', 'team', 'manager', 'projectManager', 'currentShiftAssignment.shift', 'user'])),
             'Staff retrieved successfully'
         );
     }
@@ -134,7 +134,7 @@ class StaffController extends Controller
         AuditLog::record('staff.updated', $staff, $before, $staff->fresh()->toArray());
 
         return ApiResponder::success(
-            new StaffResource($staff->load(['department', 'designation', 'branch', 'team', 'manager', 'currentShiftAssignment.shift'])),
+            new StaffResource($staff->load(['department', 'designation', 'branch', 'team', 'manager', 'projectManager', 'currentShiftAssignment.shift'])),
             'Staff updated successfully'
         );
     }

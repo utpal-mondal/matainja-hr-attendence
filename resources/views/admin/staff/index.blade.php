@@ -27,7 +27,7 @@
         <div class="card-head">
             <form method="GET" class="toolbar" style="flex:1">
                 @if (request('status'))<input type="hidden" name="status" value="{{ request('status') }}">@endif
-                <input type="search" name="q" value="{{ request('q') }}" placeholder="Search name, email, code or phone">
+                <input type="search" name="q" value="{{ request('q') }}" placeholder="Search name, email, code, attendance ID or phone">
                 <select name="department" onchange="this.form.submit()">
                     <option value="">All departments</option>
                     @foreach ($departments as $d)<option value="{{ $d->id }}" @selected(request('department') == $d->id)>{{ $d->name }}</option>@endforeach

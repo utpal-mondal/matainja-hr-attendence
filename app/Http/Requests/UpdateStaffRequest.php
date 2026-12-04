@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Http\Controllers\Admin\StaffController;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -32,6 +33,7 @@ class UpdateStaffRequest extends FormRequest
             'manager_id' => ['nullable', 'exists:staff,id', 'not_in:'.$staff?->id],
             'joining_date' => ['nullable', 'date'],
             'employment_status' => ['sometimes', 'in:active,probation,suspended,resigned,terminated'],
+            ...StaffController::profileRules($staff),
             'create_login' => ['boolean'],
             'role' => ['nullable', 'string', 'exists:roles,name', 'required_with:create_login'],
             'password' => ['nullable', 'string', 'min:8'],

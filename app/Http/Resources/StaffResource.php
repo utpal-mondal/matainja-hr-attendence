@@ -40,6 +40,23 @@ class StaffResource extends JsonResource
             'shift' => $this->whenLoaded('currentShiftAssignment', fn () => $this->currentShiftAssignment?->shift?->only('id', 'name', 'start_time', 'end_time', 'grace_minutes')),
             'joining_date' => $this->joining_date?->toDateString(),
             'employment_status' => $this->employment_status,
+            'attendance_code' => $this->attendance_code,
+            'date_of_birth' => $this->date_of_birth?->toDateString(),
+            'personal_email' => $this->personal_email,
+            'present_address' => $this->present_address,
+            'permanent_address' => $this->permanent_address,
+            'city' => $this->city,
+            'zip_code' => $this->zip_code,
+            'project_manager_id' => $this->project_manager_id,
+            'project_manager' => $this->whenLoaded('projectManager', fn () => $this->projectManager ? [
+                'id' => $this->projectManager->id,
+                'name' => $this->projectManager->full_name,
+            ] : null),
+            'interview_date' => $this->interview_date?->toDateString(),
+            'interview_time' => $this->interview_time ? substr($this->interview_time, 0, 5) : null,
+            'payment_mode' => $this->payment_mode,
+            'release_date' => $this->release_date?->toDateString(),
+            'release_type' => $this->release_type,
         ];
     }
 }

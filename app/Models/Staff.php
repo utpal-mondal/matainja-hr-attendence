@@ -11,12 +11,21 @@ use Illuminate\Support\Facades\DB;
 
 class Staff extends Model
 {
+    /** @var array<string, string> */
+    public const PAYMENT_MODES = ['bank_transfer' => 'Bank transfer', 'cash' => 'Cash', 'cheque' => 'Cheque', 'upi' => 'UPI'];
+
+    /** @var array<string, string> */
+    public const RELEASE_TYPES = ['normal' => 'Normal', 'abnormal' => 'Abnormal'];
+
     protected $table = 'staff';
 
     protected $fillable = [
         'user_id', 'web_login_enabled', 'initial_password', 'employee_code', 'first_name', 'last_name', 'name', 'email',
         'phone', 'position', 'department_id', 'designation_id', 'branch_id',
         'team_id', 'manager_id', 'joining_date', 'employment_status',
+        'attendance_code', 'date_of_birth', 'personal_email', 'present_address', 'permanent_address',
+        'city', 'zip_code', 'project_manager_id', 'interview_date', 'interview_time',
+        'payment_mode', 'release_date', 'release_type',
     ];
 
     /**
@@ -34,6 +43,9 @@ class Staff extends Model
     {
         return [
             'joining_date' => 'date',
+            'date_of_birth' => 'date',
+            'interview_date' => 'date',
+            'release_date' => 'date',
             'initial_password' => 'encrypted',
             'web_login_enabled' => 'boolean',
         ];
@@ -67,6 +79,11 @@ class Staff extends Model
     public function manager(): BelongsTo
     {
         return $this->belongsTo(Staff::class, 'manager_id');
+    }
+
+    public function projectManager(): BelongsTo
+    {
+        return $this->belongsTo(Staff::class, 'project_manager_id');
     }
 
     public function subordinates(): HasMany

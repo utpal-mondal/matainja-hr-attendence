@@ -31,7 +31,8 @@ class StaffController extends AdminController
             ->when($request->query('q'), fn ($q, $s) => $q->where(fn ($w) => $w
                 ->where('first_name', 'like', "%{$s}%")->orWhere('last_name', 'like', "%{$s}%")
                 ->orWhere('name', 'like', "%{$s}%")->orWhere('email', 'like', "%{$s}%")
-                ->orWhere('employee_code', 'like', "%{$s}%")->orWhere('phone', 'like', "%{$s}%")))
+                ->orWhere('employee_code', 'like', "%{$s}%")->orWhere('phone', 'like', "%{$s}%")
+                ->orWhere('attendance_code', 'like', "%{$s}%")))
             ->when($request->query('department'), fn ($q, $d) => $q->where('department_id', $d))
             ->when($request->query('branch'), fn ($q, $b) => $q->where('branch_id', $b))
             ->when($request->query('status'), fn ($q, $s) => $q->where('employment_status', $s))
@@ -248,11 +249,36 @@ class StaffController extends AdminController
             'shift_id' => ['nullable', 'exists:shifts,id'],
             'joining_date' => ['nullable', 'date'],
             'employment_status' => ['required', Rule::in(self::STATUSES)],
+            ...self::profileRules($staff),
             'create_login' => ['boolean'],
             'web_login_enabled' => ['boolean'],
             'role' => ['nullable', 'string', 'exists:roles,name'],
             'password' => ['nullable', 'string', 'min:8'],
         ]);
+    }
+
+    /**
+     * Rules for the personal, interview, payment and release details.
+     *
+     * @return array<string, list<mixed>>
+     */
+    public static function profileRules(?Staff $staff = null): array
+    {
+        return [
+            'attendance_code' => ['nullable', 'string', 'max:50', Rule::unique('staff', 'attendance_code')->ignore($staff)],
+            'date_of_birth' => ['nullable', 'date', 'before:today'],
+            'personal_email' => ['nullable', 'email', 'max:255'],
+            'present_address' => ['nullable', 'string', 'max:1000'],
+            'permanent_address' => ['nullable', 'string', 'max:1000'],
+            'city' => ['nullable', 'string', 'max:100'],
+            'zip_code' => ['nullable', 'string', 'max:20'],
+            'project_manager_id' => array_values(array_filter(['nullable', 'exists:staff,id', $staff ? 'not_in:'.$staff->id : null])),
+            'interview_date' => ['nullable', 'date'],
+            'interview_time' => ['nullable', 'date_format:H:i'],
+            'payment_mode' => ['nullable', Rule::in(array_keys(Staff::PAYMENT_MODES))],
+            'release_date' => ['nullable', 'date'],
+            'release_type' => ['nullable', Rule::in(array_keys(Staff::RELEASE_TYPES))],
+        ];
     }
 
     /** @return array<string, mixed> */
@@ -261,7 +287,7 @@ class StaffController extends AdminController
         return collect($data)->only([
             'employee_code', 'first_name', 'last_name', 'email', 'phone', 'position',
             'department_id', 'designation_id', 'branch_id', 'team_id', 'manager_id',
-            'joining_date', 'employment_status',
+            'joining_date', 'employment_status', ...array_keys(self::profileRules()),
         ])->all() + ['web_login_enabled' => (bool) ($data['web_login_enabled'] ?? false)];
     }
 
@@ -319,6 +345,8 @@ class StaffController extends AdminController
                 ->orderBy('first_name')->get(['id', 'first_name', 'last_name', 'name', 'employee_code']),
             'roles' => Role::orderBy('id')->pluck('name'),
             'statuses' => self::STATUSES,
+            'paymentModes' => Staff::PAYMENT_MODES,
+            'releaseTypes' => Staff::RELEASE_TYPES,
             'currentShift' => $currentShift,
             'currentRole' => $staff->user?->roles->first()?->name,
             'nextCode' => null,

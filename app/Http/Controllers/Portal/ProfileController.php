@@ -17,7 +17,7 @@ class ProfileController extends PortalController
 {
     public function show(Request $request, AttendanceService $attendance): View
     {
-        $staff = $this->staff()->load(['department', 'designation', 'branch', 'team', 'manager']);
+        $staff = $this->staff()->load(['department', 'designation', 'branch', 'team', 'manager', 'projectManager']);
 
         return view('portal.profile', [
             'staff' => $staff,

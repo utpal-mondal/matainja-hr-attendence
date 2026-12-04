@@ -5,6 +5,8 @@
     @php
         $v = fn ($field, $default = null) => old($field, $staff->{$field} ?? $default);
         $joining = old('joining_date', $staff->joining_date?->format('Y-m-d'));
+        $dateValue = fn (string $field) => old($field, $staff->{$field}?->format('Y-m-d'));
+        $interviewTime = old('interview_time', $staff->interview_time ? substr($staff->interview_time, 0, 5) : null);
         $hasLogin = (bool) $staff->user;
     @endphp
 
@@ -52,6 +54,30 @@
                             <label for="phone">Phone</label>
                             <input id="phone" type="text" name="phone" value="{{ $v('phone') }}">
                         </div>
+                        <div class="field">
+                            <label for="date_of_birth">Date of birth</label>
+                            <input id="date_of_birth" type="date" name="date_of_birth" value="{{ $dateValue('date_of_birth') }}" max="{{ now()->subDay()->toDateString() }}">
+                        </div>
+                        <div class="field">
+                            <label for="personal_email">Personal email</label>
+                            <input id="personal_email" type="email" name="personal_email" value="{{ $v('personal_email') }}">
+                        </div>
+                        <div class="field wide">
+                            <label for="present_address">Present address</label>
+                            <textarea id="present_address" name="present_address" maxlength="1000">{{ $v('present_address') }}</textarea>
+                        </div>
+                        <div class="field wide">
+                            <label for="permanent_address">Permanent address</label>
+                            <textarea id="permanent_address" name="permanent_address" maxlength="1000">{{ $v('permanent_address') }}</textarea>
+                        </div>
+                        <div class="field">
+                            <label for="city">City</label>
+                            <input id="city" type="text" name="city" maxlength="100" value="{{ $v('city') }}">
+                        </div>
+                        <div class="field">
+                            <label for="zip_code">ZIP code</label>
+                            <input id="zip_code" type="text" name="zip_code" maxlength="20" value="{{ $v('zip_code') }}">
+                        </div>
                     </div>
                 </div>
 
@@ -62,6 +88,11 @@
                             <label for="employee_code">Employee code</label>
                             <input id="employee_code" type="text" name="employee_code" value="{{ old('employee_code', $staff->employee_code ?? $nextCode) }}">
                             @if ($staff->exists && ! $staff->employee_code)<div class="hint">No code yet. Add it when the ID card is issued.</div>@endif
+                        </div>
+                        <div class="field">
+                            <label for="attendance_code">Attendance ID</label>
+                            <input id="attendance_code" type="text" name="attendance_code" maxlength="50" value="{{ $v('attendance_code') }}">
+                            <div class="hint">The ID used on the attendance / biometric device.</div>
                         </div>
                         <div class="field">
                             <label for="joining_date">Joining date</label>
@@ -121,6 +152,45 @@
                                 @foreach ($managers as $m)<option value="{{ $m->id }}" @selected($v('manager_id') == $m->id)>{{ $m->name_with_code }}</option>@endforeach
                             </select>
                             <div class="hint">The manager approves their leave and WFH in the app.</div>
+                        </div>
+                        <div class="field">
+                            <label for="project_manager_id">Project manager</label>
+                            <select id="project_manager_id" name="project_manager_id">
+                                <option value="">—</option>
+                                @foreach ($managers as $m)<option value="{{ $m->id }}" @selected($v('project_manager_id') == $m->id)>{{ $m->name_with_code }}</option>@endforeach
+                            </select>
+                        </div>
+                        <div class="field">
+                            <label for="payment_mode">Payment mode</label>
+                            <select id="payment_mode" name="payment_mode">
+                                <option value="">—</option>
+                                @foreach ($paymentModes as $value => $label)<option value="{{ $value }}" @selected($v('payment_mode') === $value)>{{ $label }}</option>@endforeach
+                            </select>
+                        </div>
+                        <div class="field">
+                            <label for="interview_date">Interview date</label>
+                            <input id="interview_date" type="date" name="interview_date" value="{{ $dateValue('interview_date') }}">
+                        </div>
+                        <div class="field">
+                            <label for="interview_time">Interview time</label>
+                            <input id="interview_time" type="time" name="interview_time" value="{{ $interviewTime }}">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-head"><h2>Release</h2></div>
+                    <div class="card-body form-grid">
+                        <div class="field">
+                            <label for="release_date">Release date</label>
+                            <input id="release_date" type="date" name="release_date" value="{{ $dateValue('release_date') }}">
+                        </div>
+                        <div class="field">
+                            <label for="release_type">Release type</label>
+                            <select id="release_type" name="release_type">
+                                <option value="">—</option>
+                                @foreach ($releaseTypes as $value => $label)<option value="{{ $value }}" @selected($v('release_type') === $value)>{{ $label }}</option>@endforeach
+                            </select>
                         </div>
                     </div>
                 </div>
