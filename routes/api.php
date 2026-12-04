@@ -56,6 +56,9 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         // Staff & organisation
         Route::apiResource('staff', StaffController::class)->only(['index', 'store', 'show', 'update', 'destroy']);
         Route::get('/staff/{staff}/documents', [StaffController::class, 'documents'])->name('staff.documents');
+        Route::get('/staff/{staff}/photo', [StaffController::class, 'photo'])->name('staff.photo');
+        Route::post('/staff/{staff}/photo', [StaffController::class, 'uploadPhoto'])->name('staff.photo.upload');
+        Route::delete('/staff/{staff}/photo', [StaffController::class, 'destroyPhoto'])->name('staff.photo.destroy');
         Route::get('/staff/{staff}/assets', [AssetController::class, 'staffAssets'])->name('staff.assets');
         Route::get('/staff/{staff}/shift-assignments', [ShiftAssignmentController::class, 'index'])->name('staff.shiftAssignments.index');
         Route::post('/staff/{staff}/shift-assignments', [ShiftAssignmentController::class, 'store'])->name('staff.shiftAssignments.store');

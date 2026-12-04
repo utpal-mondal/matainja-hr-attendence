@@ -8,6 +8,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * The employee's own details. Everything is managed by HR except the phone
@@ -25,6 +26,12 @@ class ProfileController extends PortalController
             'roles' => $request->user()->roles()->pluck('name'),
             'shift' => $attendance->currentShiftAssignment($staff, $this->today()->toDateString())?->shift,
         ]);
+    }
+
+    /** The signed-in employee's own profile photo. */
+    public function photo(): StreamedResponse
+    {
+        return $this->staff()->photoResponse();
     }
 
     public function update(Request $request): RedirectResponse

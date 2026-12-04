@@ -28,7 +28,7 @@
         @endif
     </div>
 
-    <form method="POST" action="{{ $staff->exists ? route('admin.staff.update', $staff) : route('admin.staff.store') }}">
+    <form method="POST" action="{{ $staff->exists ? route('admin.staff.update', $staff) : route('admin.staff.store') }}" enctype="multipart/form-data">
         @csrf
         @if ($staff->exists) @method('PUT') @endif
 
@@ -37,6 +37,26 @@
                 <div class="card">
                     <div class="card-head"><h2>Personal details</h2></div>
                     <div class="card-body form-grid">
+                        <div class="field wide">
+                            <label for="photo">Profile photo</label>
+                            <div class="photo-field">
+                                @if ($staff->exists && $staff->photo_path)
+                                    <img class="photo-preview" id="photo-preview" src="{{ route('admin.staff.photo', ['staff' => $staff, 'v' => $staff->photoVersion()]) }}" alt="{{ $staff->full_name }}">
+                                @else
+                                    <img class="photo-preview" id="photo-preview" alt="" hidden>
+                                    <span class="photo-preview photo-initials" id="photo-initials">{{ $staff->exists ? $staff->initials : '?' }}</span>
+                                @endif
+                                <div>
+                                    <input id="photo" type="file" name="photo" accept="image/jpeg,image/png,image/webp" class="{{ $errors->has('photo') ? 'is-invalid' : '' }}">
+                                    <div class="hint">JPG, PNG or WebP, up to 2 MB.</div>
+                                    @error('photo')<div class="error">{{ $message }}</div>@enderror
+                                    @if ($staff->exists && $staff->photo_path)
+                                        <input type="hidden" name="remove_photo" value="0">
+                                        <label class="check" style="margin-top:6px"><input type="checkbox" name="remove_photo" value="1"> Remove photo</label>
+                                    @endif
+                                </div>
+                            </div>
+                        </div>
                         <div class="field">
                             <label for="first_name">First name *</label>
                             <input id="first_name" type="text" name="first_name" value="{{ $v('first_name') }}" required>
@@ -63,12 +83,17 @@
                             <input id="personal_email" type="email" name="personal_email" value="{{ $v('personal_email') }}">
                         </div>
                         <div class="field wide">
-                            <label for="present_address">Present address</label>
-                            <textarea id="present_address" name="present_address" maxlength="1000">{{ $v('present_address') }}</textarea>
+                            <label for="present_address-editor">Present address</label>
+                            <div class="address-editor" id="present_address-editor" data-input="present_address">{!! \App\Models\Staff::cleanAddressHtml($v('present_address')) !!}</div>
+                            <input type="hidden" id="present_address" name="present_address" value="{{ $v('present_address') }}">
+                            @error('present_address')<div class="error">{{ $message }}</div>@enderror
                         </div>
                         <div class="field wide">
-                            <label for="permanent_address">Permanent address</label>
-                            <textarea id="permanent_address" name="permanent_address" maxlength="1000">{{ $v('permanent_address') }}</textarea>
+                            <label for="permanent_address-editor">Permanent address</label>
+                            <div class="address-editor" id="permanent_address-editor" data-input="permanent_address">{!! \App\Models\Staff::cleanAddressHtml($v('permanent_address')) !!}</div>
+                            <input type="hidden" id="permanent_address" name="permanent_address" value="{{ $v('permanent_address') }}">
+                            @error('permanent_address')<div class="error">{{ $message }}</div>@enderror
+                            <label class="check" style="margin-top:6px"><input type="checkbox" id="same_address"> Same as present address</label>
                         </div>
                         <div class="field">
                             <label for="city">City</label>
@@ -81,6 +106,52 @@
                     </div>
                 </div>
 
+                <div class="card">
+                    <div class="card-head"><h2>App & web access</h2>
+                        <span class="actions">
+                            @if ($hasLogin)<span class="badge ok">Login active</span>@else<span class="badge">No login</span>@endif
+                            @if ($staff->web_login_enabled)<span class="badge info">Web login on</span>@endif
+                        </span>
+                    </div>
+                    <div class="card-body">
+                        @if (! $hasLogin)
+                            <div class="field">
+                                <label class="check"><input type="checkbox" name="create_login" value="1" id="create_login" @checked(old('create_login', ! $staff->exists))> Create an app login for this employee</label>
+                            </div>
+                        @else
+                            <dl class="kv" style="margin:0 0 14px">
+                                <dt>Login email</dt><dd>{{ $staff->user->email }}</dd>
+                                <dt>Roles</dt><dd>@foreach ($staff->user->roles as $r)<span class="badge brand">{{ $r->name }}</span> @endforeach</dd>
+                            </dl>
+                        @endif
+                        <div class="field">
+                            <label for="role">Role</label>
+                            <select id="role" name="role" @disabled($hasLogin && $staff->user_id === auth()->id())>
+                                @foreach ($roles as $r)<option value="{{ $r }}" @selected(old('role', $currentRole ?? 'Employee') === $r)>{{ $r }}</option>@endforeach
+                            </select>
+                            <div class="hint">Employee: own attendance & leave. Manager: also their team's approvals. HR Admin: everyone. Super Admin: everything incl. this console.</div>
+                        </div>
+                        <div class="field">
+                            <label for="password">{{ $hasLogin ? 'Set a new password' : 'Password' }}</label>
+                            <input id="password" type="text" name="password" autocomplete="new-password" minlength="8" placeholder="{{ $hasLogin ? 'Leave empty to keep the current one' : 'Leave empty to generate one' }}">
+                            <div class="hint">At least 8 characters. Share it with the employee; they can sign in to the app right away.</div>
+                        </div>
+                        <div class="field">
+                            <input type="hidden" name="web_login_enabled" value="0">
+                            <label class="check"><input type="checkbox" name="web_login_enabled" value="1" @checked(old('web_login_enabled', $staff->web_login_enabled))> Allow web login (employee portal)</label>
+                            <div class="hint">When on, the employee can also sign in at {{ route('login') }} with the same email and password to see their attendance, leave and payslips. When off, they get "You don't have web permission". The mobile app works either way.</div>
+                        </div>
+                        @if ($hasLogin && $staff->initial_password)
+                            <details>
+                                <summary class="small" style="color:var(--brand)">Show last password set by admin</summary>
+                                <p class="mono" style="margin:6px 0 0">{{ $staff->initial_password }}</p>
+                            </details>
+                        @endif
+                    </div>
+                </div>
+            </div>
+
+            <div class="stack">
                 <div class="card">
                     <div class="card-head"><h2>Employment</h2></div>
                     <div class="card-body form-grid">
@@ -160,6 +231,12 @@
                                 @foreach ($managers as $m)<option value="{{ $m->id }}" @selected($v('project_manager_id') == $m->id)>{{ $m->name_with_code }}</option>@endforeach
                             </select>
                         </div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-head"><h2>Interview & payment</h2></div>
+                    <div class="card-body form-grid">
                         <div class="field">
                             <label for="payment_mode">Payment mode</label>
                             <select id="payment_mode" name="payment_mode">
@@ -192,52 +269,6 @@
                                 @foreach ($releaseTypes as $value => $label)<option value="{{ $value }}" @selected($v('release_type') === $value)>{{ $label }}</option>@endforeach
                             </select>
                         </div>
-                    </div>
-                </div>
-            </div>
-
-            <div class="stack">
-                <div class="card">
-                    <div class="card-head"><h2>App & web access</h2>
-                        <span class="actions">
-                            @if ($hasLogin)<span class="badge ok">Login active</span>@else<span class="badge">No login</span>@endif
-                            @if ($staff->web_login_enabled)<span class="badge info">Web login on</span>@endif
-                        </span>
-                    </div>
-                    <div class="card-body">
-                        @if (! $hasLogin)
-                            <div class="field">
-                                <label class="check"><input type="checkbox" name="create_login" value="1" id="create_login" @checked(old('create_login', ! $staff->exists))> Create an app login for this employee</label>
-                            </div>
-                        @else
-                            <dl class="kv" style="margin:0 0 14px">
-                                <dt>Login email</dt><dd>{{ $staff->user->email }}</dd>
-                                <dt>Roles</dt><dd>@foreach ($staff->user->roles as $r)<span class="badge brand">{{ $r->name }}</span> @endforeach</dd>
-                            </dl>
-                        @endif
-                        <div class="field">
-                            <label for="role">Role</label>
-                            <select id="role" name="role" @disabled($hasLogin && $staff->user_id === auth()->id())>
-                                @foreach ($roles as $r)<option value="{{ $r }}" @selected(old('role', $currentRole ?? 'Employee') === $r)>{{ $r }}</option>@endforeach
-                            </select>
-                            <div class="hint">Employee: own attendance & leave. Manager: also their team's approvals. HR Admin: everyone. Super Admin: everything incl. this console.</div>
-                        </div>
-                        <div class="field">
-                            <label for="password">{{ $hasLogin ? 'Set a new password' : 'Password' }}</label>
-                            <input id="password" type="text" name="password" autocomplete="new-password" minlength="8" placeholder="{{ $hasLogin ? 'Leave empty to keep the current one' : 'Leave empty to generate one' }}">
-                            <div class="hint">At least 8 characters. Share it with the employee; they can sign in to the app right away.</div>
-                        </div>
-                        <div class="field">
-                            <input type="hidden" name="web_login_enabled" value="0">
-                            <label class="check"><input type="checkbox" name="web_login_enabled" value="1" @checked(old('web_login_enabled', $staff->web_login_enabled))> Allow web login (employee portal)</label>
-                            <div class="hint">When on, the employee can also sign in at {{ route('login') }} with the same email and password to see their attendance, leave and payslips. When off, they get "You don't have web permission". The mobile app works either way.</div>
-                        </div>
-                        @if ($hasLogin && $staff->initial_password)
-                            <details>
-                                <summary class="small" style="color:var(--brand)">Show last password set by admin</summary>
-                                <p class="mono" style="margin:6px 0 0">{{ $staff->initial_password }}</p>
-                            </details>
-                        @endif
                     </div>
                 </div>
 
@@ -423,6 +454,58 @@
             </form>
         </dialog>
     @endif
+
+    @push('styles')
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.snow.css">
+    <style>
+        /* Quill sets .ql-container { height: 100% }, which in this grid stretches the editor over the fields below. */
+        .ql-container.ql-snow.address-editor { height: auto; background: #fff; border-color: var(--border); border-radius: 0 0 8px 8px; font: inherit; }
+        .address-editor .ql-editor { min-height: 80px; max-height: 220px; overflow-y: auto; }
+        .ql-toolbar.ql-snow { border-color: var(--border); border-radius: 8px 8px 0 0; background: #fff; }
+        .photo-field { display: flex; gap: 14px; align-items: center; }
+        .photo-preview { width: 72px; height: 72px; border-radius: 50%; object-fit: cover; flex: none; border: 1px solid var(--border); }
+        .photo-initials { display: grid; place-items: center; background: var(--brand-50); color: var(--brand); font-weight: 700; font-size: 22px; }
+    </style>
+    @endpush
+
+    @push('scripts')
+    <script src="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.js"></script>
+    <script>
+        (function () {
+            if (!window.Quill) { return; }
+            var editors = {};
+            document.querySelectorAll('.address-editor').forEach(function (el) {
+                var input = document.getElementById(el.dataset.input);
+                var quill = new Quill(el, {
+                    theme: 'snow',
+                    placeholder: 'House / flat, street, area, landmark',
+                    modules: { toolbar: [['bold', 'italic', 'underline'], ['clean']] },
+                    formats: ['bold', 'italic', 'underline'],
+                });
+                var sync = function () { input.value = quill.getText().trim() === '' ? '' : quill.root.innerHTML; };
+                quill.on('text-change', sync);
+                editors[el.dataset.input] = quill;
+            });
+
+            var same = document.getElementById('same_address');
+            var copy = function () {
+                if (!same.checked || !editors.present_address || !editors.permanent_address) { return; }
+                editors.permanent_address.setContents(editors.present_address.getContents());
+            };
+            same?.addEventListener('change', copy);
+            editors.present_address?.on('text-change', copy);
+        })();
+
+        document.getElementById('photo')?.addEventListener('change', function () {
+            var file = this.files && this.files[0];
+            var preview = document.getElementById('photo-preview');
+            if (!file || !preview) { return; }
+            preview.src = URL.createObjectURL(file);
+            preview.hidden = false;
+            document.getElementById('photo-initials')?.remove();
+        });
+    </script>
+    @endpush
 
     @if ($staff->exists && $staff->user_id !== auth()->id())
         @php $blockers = $staff->deletionBlockers(); @endphp

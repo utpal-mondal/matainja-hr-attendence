@@ -8,7 +8,11 @@
     @endphp
 
     <div class="page-head">
-        <div>
+        @if ($staff->photo_path)
+            <img src="{{ route('portal.profile.photo', ['v' => $staff->photoVersion()]) }}" alt="{{ $staff->full_name }}"
+                 style="width:64px;height:64px;border-radius:50%;object-fit:cover;flex:none">
+        @endif
+        <div style="flex:1">
             <h1>My profile</h1>
             <p>Your details as recorded by HR. Ask HR if anything here is wrong.</p>
         </div>
@@ -27,8 +31,8 @@
                     <dt>Phone</dt><dd>{{ $staff->phone ?: '—' }}</dd>
                     <dt>Personal email</dt><dd>{{ $staff->personal_email ?: '—' }}</dd>
                     <dt>Date of birth</dt><dd>{{ $d($staff->date_of_birth) }}</dd>
-                    <dt>Present address</dt><dd style="white-space:pre-line">{{ $staff->present_address ?: '—' }}</dd>
-                    <dt>Permanent address</dt><dd style="white-space:pre-line">{{ $staff->permanent_address ?: '—' }}</dd>
+                    <dt>Present address</dt><dd>{!! $staff->present_address ? \App\Models\Staff::cleanAddressHtml($staff->present_address) : '—' !!}</dd>
+                    <dt>Permanent address</dt><dd>{!! $staff->permanent_address ? \App\Models\Staff::cleanAddressHtml($staff->permanent_address) : '—' !!}</dd>
                     <dt>City / ZIP</dt><dd>{{ collect([$staff->city, $staff->zip_code])->filter()->implode(' – ') ?: '—' }}</dd>
                     <dt>Attendance ID</dt><dd>{{ $staff->attendance_code ?: '—' }}</dd>
                     <dt>Department</dt><dd>{{ $staff->department?->name ?? '—' }}</dd>

@@ -17,9 +17,11 @@ use App\Services\LeaveService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class StaffController extends AdminController
 {
@@ -83,6 +85,7 @@ class StaffController extends AdminController
 
             return $staff;
         });
+        $this->syncPhoto($request, $staff);
 
         AuditLog::record('staff.created', $staff, null, $staff->toArray());
 
@@ -152,6 +155,7 @@ class StaffController extends AdminController
             $staff->save();
             $this->syncShift($staff, $data['shift_id'] ?? null);
         });
+        $this->syncPhoto($request, $staff);
 
         AuditLog::record('staff.updated', $staff, $before, $staff->fresh()->toArray());
 
@@ -200,6 +204,7 @@ class StaffController extends AdminController
 
         $before = [...$staff->load('user')->toArray(), 'erased_history' => $blockers];
         $name = $staff->full_name;
+        $photoPath = $staff->photo_path;
 
         DB::transaction(function () use ($staff) {
             // These columns have no foreign key, so clear them by hand.
@@ -214,6 +219,10 @@ class StaffController extends AdminController
                 $user->delete();
             }
         });
+
+        if ($photoPath) {
+            Storage::disk('local')->delete($photoPath);
+        }
 
         AuditLog::record($blockers === [] ? 'staff.deleted' : 'staff.force_deleted', null, $before);
 
@@ -250,6 +259,8 @@ class StaffController extends AdminController
             'joining_date' => ['nullable', 'date'],
             'employment_status' => ['required', Rule::in(self::STATUSES)],
             ...self::profileRules($staff),
+            'photo' => ['nullable', ...Staff::PHOTO_RULES],
+            'remove_photo' => ['boolean'],
             'create_login' => ['boolean'],
             'web_login_enabled' => ['boolean'],
             'role' => ['nullable', 'string', 'exists:roles,name'],
@@ -268,8 +279,8 @@ class StaffController extends AdminController
             'attendance_code' => ['nullable', 'string', 'max:50', Rule::unique('staff', 'attendance_code')->ignore($staff)],
             'date_of_birth' => ['nullable', 'date', 'before:today'],
             'personal_email' => ['nullable', 'email', 'max:255'],
-            'present_address' => ['nullable', 'string', 'max:1000'],
-            'permanent_address' => ['nullable', 'string', 'max:1000'],
+            'present_address' => ['nullable', 'string', 'max:5000'],
+            'permanent_address' => ['nullable', 'string', 'max:5000'],
             'city' => ['nullable', 'string', 'max:100'],
             'zip_code' => ['nullable', 'string', 'max:20'],
             'project_manager_id' => array_values(array_filter(['nullable', 'exists:staff,id', $staff ? 'not_in:'.$staff->id : null])),
@@ -289,6 +300,22 @@ class StaffController extends AdminController
             'department_id', 'designation_id', 'branch_id', 'team_id', 'manager_id',
             'joining_date', 'employment_status', ...array_keys(self::profileRules()),
         ])->all() + ['web_login_enabled' => (bool) ($data['web_login_enabled'] ?? false)];
+    }
+
+    /** The employee's profile photo for the admin pages. */
+    public function photo(Staff $staff): StreamedResponse
+    {
+        return $staff->photoResponse();
+    }
+
+    /** Upload a new profile photo, or remove the current one when asked. */
+    private function syncPhoto(Request $request, Staff $staff): void
+    {
+        if ($request->hasFile('photo')) {
+            $staff->replacePhoto($request->file('photo'));
+        } elseif ($request->boolean('remove_photo')) {
+            $staff->removePhoto();
+        }
     }
 
     /** Start a new shift assignment from today when the shift changes. */

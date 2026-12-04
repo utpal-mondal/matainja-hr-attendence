@@ -46,6 +46,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('/employees/import/template.csv', [Admin\StaffImportController::class, 'template'])->name('staff.import.template');
         Route::post('/employees', [Admin\StaffController::class, 'store'])->name('staff.store');
         Route::get('/employees/{staff}/edit', [Admin\StaffController::class, 'edit'])->name('staff.edit');
+        Route::get('/employees/{staff}/photo', [Admin\StaffController::class, 'photo'])->name('staff.photo');
         Route::put('/employees/{staff}', [Admin\StaffController::class, 'update'])->name('staff.update');
         Route::post('/employees/{staff}/deactivate', [Admin\StaffController::class, 'deactivate'])->name('staff.deactivate');
         Route::post('/employees/{staff}/reactivate', [Admin\StaffController::class, 'reactivate'])->name('staff.reactivate');
@@ -157,6 +158,7 @@ Route::prefix('portal')->name('portal.')->group(function () {
         Route::get('/', [Portal\DashboardController::class, 'index'])->name('dashboard');
 
         Route::get('/profile', [Portal\ProfileController::class, 'show'])->name('profile');
+        Route::get('/profile/photo', [Portal\ProfileController::class, 'photo'])->name('profile.photo');
         Route::put('/profile', [Portal\ProfileController::class, 'update'])->name('profile.update');
         Route::put('/profile/password', [Portal\ProfileController::class, 'updatePassword'])->name('profile.password');
 

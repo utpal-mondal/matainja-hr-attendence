@@ -14,6 +14,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class StaffController extends Controller
 {
@@ -92,11 +93,7 @@ class StaffController extends Controller
 
     public function show(Request $request, Staff $staff): JsonResponse
     {
-        $user = $request->user();
-
-        if (! $user->isAdmin()
-            && $staff->id !== $user->staff?->id
-            && $staff->manager_id !== $user->staff?->id) {
+        if (! $this->canView($request->user(), $staff)) {
             return ApiResponder::error('Not found.', 404);
         }
 
@@ -152,6 +149,58 @@ class StaffController extends Controller
         AuditLog::record('staff.deactivated', $staff);
 
         return ApiResponder::success(null, 'Staff deactivated successfully');
+    }
+
+    /**
+     * GET /staff/{staff}/photo — the profile photo (404 when there is none).
+     */
+    public function photo(Request $request, Staff $staff): StreamedResponse|JsonResponse
+    {
+        if (! $this->canView($request->user(), $staff) || ! $staff->hasPhoto()) {
+            return ApiResponder::error('Not found.', 404);
+        }
+
+        return $staff->photoResponse();
+    }
+
+    /**
+     * POST /staff/{staff}/photo — add or replace the profile photo (multipart "photo").
+     */
+    public function uploadPhoto(Request $request, Staff $staff): JsonResponse
+    {
+        if (! $request->user()->hasPermissionTo('employees.update')) {
+            return ApiResponder::error('You do not have permission to perform this action.', 403);
+        }
+        $request->validate(['photo' => ['required', ...Staff::PHOTO_RULES]]);
+
+        $staff->replacePhoto($request->file('photo'));
+        AuditLog::record('staff.photo_updated', $staff);
+
+        return ApiResponder::success(new StaffResource($staff->fresh()), 'Photo saved');
+    }
+
+    /**
+     * DELETE /staff/{staff}/photo — remove the profile photo.
+     */
+    public function destroyPhoto(Request $request, Staff $staff): JsonResponse
+    {
+        if (! $request->user()->hasPermissionTo('employees.update')) {
+            return ApiResponder::error('You do not have permission to perform this action.', 403);
+        }
+
+        $staff->removePhoto();
+        AuditLog::record('staff.photo_removed', $staff);
+
+        return ApiResponder::success(new StaffResource($staff->fresh()), 'Photo removed');
+    }
+
+    /** Admins see everyone; others see themselves and the people who report to them. */
+    private function canView(User $user, Staff $staff): bool
+    {
+        $myStaffId = $user->staff?->id;
+
+        return $user->isAdmin()
+            || ($myStaffId !== null && ($staff->id === $myStaffId || $staff->manager_id === $myStaffId));
     }
 
     public function documents(Request $request, Staff $staff): JsonResponse

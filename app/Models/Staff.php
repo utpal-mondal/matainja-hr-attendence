@@ -7,12 +7,18 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class Staff extends Model
 {
     /** @var array<string, string> */
     public const PAYMENT_MODES = ['bank_transfer' => 'Bank transfer', 'cash' => 'Cash', 'cheque' => 'Cheque', 'upi' => 'UPI'];
+
+    /** Profile photo: JPG / PNG / WebP up to 2 MB. */
+    public const PHOTO_RULES = ['image', 'mimes:jpg,jpeg,png,webp', 'max:2048'];
 
     /** @var array<string, string> */
     public const RELEASE_TYPES = ['normal' => 'Normal', 'abnormal' => 'Abnormal'];
@@ -25,16 +31,17 @@ class Staff extends Model
         'team_id', 'manager_id', 'joining_date', 'employment_status',
         'attendance_code', 'date_of_birth', 'personal_email', 'present_address', 'permanent_address',
         'city', 'zip_code', 'project_manager_id', 'interview_date', 'interview_time',
-        'payment_mode', 'release_date', 'release_type',
+        'payment_mode', 'release_date', 'release_type', 'photo_path',
     ];
 
     /**
      * Never serialise the temporary password (e.g. into audit logs); the
-     * StaffResource exposes it to admins explicitly.
+     * StaffResource exposes it to admins explicitly. The photo's storage path
+     * stays private: it is served through a route.
      *
      * @var list<string>
      */
-    protected $hidden = ['initial_password'];
+    protected $hidden = ['initial_password', 'photo_path'];
 
     /**
      * @return array<string, string>
@@ -175,6 +182,79 @@ class Staff extends Model
             ->whereDate('effective_from', '<=', ($date ?? now())->toDateString())
             ->with('items')
             ->first();
+    }
+
+    /** Store a new profile photo on the private disk, replacing the old file. */
+    public function replacePhoto(UploadedFile $photo): void
+    {
+        $old = $this->photo_path;
+        $this->update(['photo_path' => $photo->store('staff-photos', 'local')]);
+        if ($old) {
+            Storage::disk('local')->delete($old);
+        }
+    }
+
+    public function removePhoto(): void
+    {
+        if ($this->photo_path) {
+            Storage::disk('local')->delete($this->photo_path);
+            $this->update(['photo_path' => null]);
+        }
+    }
+
+    public function hasPhoto(): bool
+    {
+        return $this->photo_path !== null && Storage::disk('local')->exists($this->photo_path);
+    }
+
+    /** The photo as an HTTP response; 404 when there is none. */
+    public function photoResponse(): StreamedResponse
+    {
+        abort_unless($this->hasPhoto(), 404);
+
+        return Storage::disk('local')->response($this->photo_path, null, ['Cache-Control' => 'private, max-age=86400']);
+    }
+
+    /** Version string for photo URLs, so a new upload is not hidden by the browser cache. */
+    public function photoVersion(): string
+    {
+        return (string) $this->updated_at?->timestamp;
+    }
+
+    public function setPresentAddressAttribute(?string $value): void
+    {
+        $this->attributes['present_address'] = self::cleanAddressHtml($value);
+    }
+
+    public function setPermanentAddressAttribute(?string $value): void
+    {
+        $this->attributes['permanent_address'] = self::cleanAddressHtml($value);
+    }
+
+    /**
+     * Addresses come from the rich-text editor as HTML. Keep only basic
+     * formatting tags, drop every attribute (no scripts, styles or event
+     * handlers), and store null when nothing but empty markup is left.
+     */
+    public static function cleanAddressHtml(?string $html): ?string
+    {
+        $html = (string) $html;
+        if (! str_contains($html, '<')) {
+            // Plain text (e.g. from the mobile API): keep its line breaks.
+            $html = nl2br(e($html, false), false);
+        }
+        $clean = strip_tags($html, '<p><br><strong><b><em><i><u>');
+        $clean = trim((string) preg_replace('/<(\/?)(p|br|strong|b|em|i|u)\b[^>]*>/i', '<$1$2>', $clean));
+
+        return trim(html_entity_decode(strip_tags($clean))) === '' ? null : $clean;
+    }
+
+    /** Initials shown when there is no photo ("AR" for Asha Roy). */
+    public function getInitialsAttribute(): string
+    {
+        $first = $this->first_name ?: ($this->full_name ?: (string) $this->email);
+
+        return strtoupper(mb_substr($first, 0, 1).mb_substr($this->last_name ?? '', 0, 1));
     }
 
     public function getFullNameAttribute(): string

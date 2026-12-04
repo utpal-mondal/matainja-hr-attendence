@@ -17,6 +17,8 @@ class StaffResource extends JsonResource
             'user_id' => $this->user_id,
             'initial_password' => $this->when($request->user()?->isAdmin(), $this->initial_password),
             'employee_code' => $this->employee_code,
+            'has_photo' => $this->photo_path !== null,
+            'photo_url' => $this->photo_path ? route('api.v1.staff.photo', ['staff' => $this->id, 'v' => $this->photoVersion()]) : null,
             'first_name' => $this->first_name,
             'last_name' => $this->last_name,
             'name' => $this->full_name,

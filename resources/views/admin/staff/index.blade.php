@@ -51,7 +51,11 @@
                     <tr>
                         <td>
                             <div class="person">
-                                <span class="avatar">{{ strtoupper(mb_substr($s->first_name ?: $name, 0, 1).mb_substr($s->last_name ?? '', 0, 1)) }}</span>
+                                @if ($s->photo_path)
+                                    <img class="avatar" style="object-fit:cover" src="{{ route('admin.staff.photo', ['staff' => $s, 'v' => $s->photoVersion()]) }}" alt="" loading="lazy">
+                                @else
+                                    <span class="avatar">{{ strtoupper(mb_substr($s->first_name ?: $name, 0, 1).mb_substr($s->last_name ?? '', 0, 1)) }}</span>
+                                @endif
                                 <div><a href="{{ route('admin.staff.edit', $s) }}"><strong>{{ $name }}</strong></a>
                                     <span class="sub">{{ $s->designation?->title ?? $s->position ?? '' }} {{ $s->email }}</span></div>
                             </div>
